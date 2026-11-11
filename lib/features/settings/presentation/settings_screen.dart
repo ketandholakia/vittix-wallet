@@ -7,6 +7,7 @@ import 'package:vittix_wallet/core/providers/database_provider.dart';
 import 'package:vittix_wallet/core/services/backup_service.dart';
 import 'package:vittix_wallet/features/security/data/pin_hasher.dart';
 import 'package:vittix_wallet/features/settings/presentation/auto_backup_screen.dart';
+import 'package:vittix_wallet/features/backup_recovery/presentation/backup_recovery_screen.dart';
 import 'package:vittix_wallet/core/providers/repository_providers.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:vittix_wallet/core/utils/csv_exporter.dart';
@@ -655,6 +656,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const AutoBackupScreen(),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _SettingsCard(
+            child: ListTile(
+              leading: const Icon(Icons.backup_outlined),
+              title: const Text('Backup & Recovery'),
+              subtitle: const Text(
+                'Create encrypted backups, restore from files and verify integrity.',
+              ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const BackupRecoveryScreen(),
                 ),
               ),
             ),

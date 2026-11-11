@@ -136,6 +136,21 @@ class DatabaseEncryption {
     final migrateFn = migrate ?? migrateToEncrypted;
     final verifyFn = verify ?? opensWithKey;
 
+    // M1.3 crash-window recovery: an interrupted restore swap renames the
+    // live database to `.bak` and can then terminate before the candidate is
+    // moved into place. The signature of that window is a missing live file
+    // with a non-empty `.bak` beside it; the `.bak` is the pre-swap
+    // known-good database and is restored before this open is treated as a
+    // fresh installation. If the `.bak` itself is unusable, the normal
+    // fail-closed open paths below handle it. Stray restore staging files are
+    // left in place for the recovery screen's restore flow.
+    if (!await file.exists()) {
+      final previous = File('${file.path}.bak');
+      if (await previous.exists() && await previous.length() > 0) {
+        await previous.rename(file.path);
+      }
+    }
+
     final hasContent = await file.exists() && await file.length() > 0;
     final plaintext = hasContent && isPlaintextFile(file);
     final encrypted = hasContent && !plaintext;
