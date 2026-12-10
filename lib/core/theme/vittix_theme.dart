@@ -5,21 +5,38 @@ import 'vittix_colors.dart';
 class VittixTheme {
   VittixTheme._();
 
-  static final TextTheme _lightTextTheme = GoogleFonts.interTextTheme().apply(
-    bodyColor: VittixColors.textPrimary,
-    displayColor: VittixColors.textPrimary,
+  // Section headings (titleLarge) were 22sp regular, which dominated the
+  // screen. Use a compact, bold heading so content leads.
+  static TextTheme _tuned(TextTheme base) => base.copyWith(
+    titleLarge: base.titleLarge?.copyWith(
+      fontSize: 18,
+      fontWeight: FontWeight.w700,
+    ),
+    titleMedium: base.titleMedium?.copyWith(
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+    ),
   );
 
-  static final TextTheme _darkTextTheme = GoogleFonts.interTextTheme().apply(
-    bodyColor: Colors.white,
-    displayColor: Colors.white,
+  static final TextTheme _lightTextTheme = _tuned(
+    GoogleFonts.interTextTheme().apply(
+      bodyColor: VittixColors.textPrimary,
+      displayColor: VittixColors.textPrimary,
+    ),
+  );
+
+  static final TextTheme _darkTextTheme = _tuned(
+    GoogleFonts.interTextTheme().apply(
+      bodyColor: Colors.white,
+      displayColor: Colors.white,
+    ),
   );
 
   static ThemeData light() {
     const colorScheme = ColorScheme.light(
       primary: VittixColors.primaryNavy,
       onPrimary: Colors.white,
-      secondary: VittixColors.accentGreen,
+      secondary: VittixColors.accent,
       onSecondary: VittixColors.textPrimary,
       error: VittixColors.errorRed,
       onError: Colors.white,
@@ -54,7 +71,7 @@ class VittixTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: VittixColors.accentGreen,
+        backgroundColor: VittixColors.accent,
         foregroundColor: VittixColors.textPrimary,
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
@@ -65,7 +82,7 @@ class VittixTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: VittixColors.accentGreen,
+          backgroundColor: VittixColors.accent,
           foregroundColor: VittixColors.textPrimary,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -75,7 +92,7 @@ class VittixTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: VittixColors.accentGreen,
+          backgroundColor: VittixColors.accent,
           foregroundColor: VittixColors.textPrimary,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -109,18 +126,30 @@ class VittixTheme {
         contentTextStyle: TextStyle(color: Colors.white),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: VittixColors.accentGreen,
+        color: VittixColors.accent,
         linearTrackColor: VittixColors.border,
       ),
       dividerTheme: const DividerThemeData(color: VittixColors.border),
+      listTileTheme: const ListTileThemeData(
+        iconColor: Color(0xFF3B5B88),
+        titleTextStyle: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: VittixColors.textPrimary,
+        ),
+        subtitleTextStyle: TextStyle(
+          fontSize: 13,
+          color: VittixColors.textSecondary,
+        ),
+      ),
     );
   }
 
   static ThemeData dark() {
     const colorScheme = ColorScheme.dark(
-      primary: VittixColors.accentGreen,
+      primary: VittixColors.accent,
       onPrimary: VittixColors.textPrimary,
-      secondary: VittixColors.accentGreen,
+      secondary: VittixColors.accent,
       onSecondary: VittixColors.textPrimary,
       error: VittixColors.errorRed,
       onError: Colors.white,
@@ -155,18 +184,18 @@ class VittixTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: VittixColors.accentGreen,
+        backgroundColor: VittixColors.accent,
         foregroundColor: VittixColors.textPrimary,
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: VittixColors.darkSurface,
-        selectedItemColor: VittixColors.accentGreen,
+        selectedItemColor: VittixColors.accent,
         unselectedItemColor: Color(0xFF93A4BA),
         type: BottomNavigationBarType.fixed,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: VittixColors.accentGreen,
+          backgroundColor: VittixColors.accent,
           foregroundColor: VittixColors.textPrimary,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -176,7 +205,7 @@ class VittixTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: VittixColors.accentGreen,
+          backgroundColor: VittixColors.accent,
           foregroundColor: VittixColors.textPrimary,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -184,7 +213,7 @@ class VittixTheme {
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: VittixColors.accentGreen),
+        style: TextButton.styleFrom(foregroundColor: VittixColors.accent),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -199,10 +228,7 @@ class VittixTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: VittixColors.accentGreen,
-            width: 1.5,
-          ),
+          borderSide: const BorderSide(color: VittixColors.accent, width: 1.5),
         ),
       ),
       snackBarTheme: const SnackBarThemeData(
@@ -210,7 +236,7 @@ class VittixTheme {
         contentTextStyle: TextStyle(color: Colors.white),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: VittixColors.accentGreen,
+        color: VittixColors.accent,
         linearTrackColor: Color(0xFF28415E),
       ),
       dividerTheme: const DividerThemeData(color: Color(0xFF28415E)),

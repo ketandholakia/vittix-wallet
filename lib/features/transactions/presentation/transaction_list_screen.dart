@@ -610,11 +610,8 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
               });
             },
           ),
-          IconButton(
-            icon: const Icon(Icons.filter_list),
-            tooltip: 'Filter options',
-            onPressed: _showFilterBottomSheet,
-          ),
+          // Filtering is opened from the "Filters" chip below the summary;
+          // only the clear action lives here, and only when filters are on.
           if (_hasActiveFilters)
             IconButton(
               icon: const Icon(Icons.filter_alt_off),

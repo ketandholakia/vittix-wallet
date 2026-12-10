@@ -24,6 +24,13 @@ class BudgetScreen extends ConsumerWidget {
         .watch(getBudgetStatusUseCaseProvider)
         .call(DateTime.now(), rolloverMode);
 
+    Future<void> addBudget() async {
+      final result = await showBudgetFormDialog(context, ref);
+      if (result != null) {
+        await ref.read(addBudgetUseCaseProvider).call(result);
+      }
+    }
+
     return Scaffold(
       drawer: const AppDrawer(),
       appBar: AppBar(title: const Text('Budgets')),
@@ -39,15 +46,23 @@ class BudgetScreen extends ConsumerWidget {
           }
           final budgets = snapshot.data ?? [];
           if (budgets.isEmpty) {
-            return const EmptyStateWidget(
+            return EmptyStateWidget(
               icon: Icons.pie_chart_outline,
-              message: 'No Budgets Found',
+              message: 'No budgets yet',
               subMessage:
-                  'Create a budget to track your spending against a goal.',
+                  'Set a monthly limit for a category and Vittix will track '
+                  'your spending against it.',
+              action: FilledButton.icon(
+                onPressed: addBudget,
+                icon: const Icon(Icons.add),
+                label: const Text('Create budget'),
+              ),
             );
           }
 
           return ListView.builder(
+            // Leave room so the + button never covers the last card.
+            padding: const EdgeInsets.only(top: 8, bottom: 96),
             itemCount: budgets.length,
             itemBuilder: (context, index) {
               return BudgetListItem(budget: budgets[index]);
@@ -56,12 +71,8 @@ class BudgetScreen extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          final result = await showBudgetFormDialog(context, ref);
-          if (result != null) {
-            await ref.read(addBudgetUseCaseProvider).call(result);
-          }
-        },
+        onPressed: addBudget,
+        tooltip: 'Add budget',
         child: const Icon(Icons.add),
       ),
     );

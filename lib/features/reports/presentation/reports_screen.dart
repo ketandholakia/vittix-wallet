@@ -70,61 +70,35 @@ class ReportsScreen extends ConsumerWidget {
               const SizedBox(height: 24),
 
               // Navigation to other reports
-              ListTile(
-                leading: const Icon(Icons.bar_chart),
-                title: const Text('Category Spending Report'),
-                subtitle: const Text('View expenses by category for the month'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (ctx) => CategoryReportScreen(
-                        transactions: report.transactions,
-                      ),
-                    ),
-                  );
-                },
+              _ReportLink(
+                icon: Icons.bar_chart,
+                color: const Color(0xFF3B82F6),
+                title: 'Category Spending Report',
+                subtitle: 'View expenses by category for the month',
+                builder: (ctx) =>
+                    CategoryReportScreen(transactions: report.transactions),
               ),
-              ListTile(
-                leading: const Icon(Icons.account_balance_wallet),
-                title: const Text('Account Spending Report'),
-                subtitle: const Text('View expenses by account for the month'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (ctx) => AccountReportScreen(
-                        transactions: report.transactions,
-                      ),
-                    ),
-                  );
-                },
+              _ReportLink(
+                icon: Icons.account_balance_wallet,
+                color: const Color(0xFFF59E0B),
+                title: 'Account Spending Report',
+                subtitle: 'View expenses by account for the month',
+                builder: (ctx) =>
+                    AccountReportScreen(transactions: report.transactions),
               ),
-              ListTile(
-                leading: const Icon(Icons.trending_up),
-                title: const Text('Spending Trend Report'),
-                subtitle: const Text('Compare your spending over time'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (ctx) => const TrendReportScreen(),
-                    ),
-                  );
-                },
+              _ReportLink(
+                icon: Icons.trending_up,
+                color: const Color(0xFF6366F1),
+                title: 'Spending Trend Report',
+                subtitle: 'Compare your spending over time',
+                builder: (ctx) => const TrendReportScreen(),
               ),
-              ListTile(
-                leading: const Icon(Icons.calendar_month),
-                title: const Text('Spending Heatmap'),
-                subtitle: const Text('Visualize daily spending intensity'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (ctx) => const SpendingHeatmapScreen(),
-                    ),
-                  );
-                },
+              _ReportLink(
+                icon: Icons.calendar_month,
+                color: const Color(0xFFEC4899),
+                title: 'Spending Heatmap',
+                subtitle: 'Visualize daily spending intensity',
+                builder: (ctx) => const SpendingHeatmapScreen(),
               ),
             ],
           );
@@ -158,6 +132,77 @@ class ReportsScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A tappable report entry: tinted icon tile on a card, matching the drawer.
+class _ReportLink extends StatelessWidget {
+  const _ReportLink({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.builder,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Card(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: builder)),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: color, size: 22),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Color(0xFF94A3B8),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
