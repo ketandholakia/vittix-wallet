@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide
@@ -179,7 +180,11 @@ void main() {
 
     setUp(() async {
       categories = CategoryRepositoryImpl(db.categoryDao);
-      accounts = AccountRepositoryImpl(db.accountDao, walletId);
+      accounts = AccountRepositoryImpl(
+        db.accountDao,
+        walletId,
+        await ownerFixtureDao(db, walletId),
+      );
       diningId = await db
           .into(db.categories)
           .insert(

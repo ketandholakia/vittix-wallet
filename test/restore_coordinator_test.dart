@@ -92,7 +92,7 @@ void main() {
       RestoreRequest(
         backupFile: containerFile,
         liveDbFile: liveFile,
-        currentSchemaVersion: 19,
+        currentSchemaVersion: kCurrentSchemaVersion,
         destinationDatabaseKey: null,
         containerPassphraseProvider: () async => 'v1 passphrase',
         closeLiveDatabase: () async => closeCalls++,
@@ -112,6 +112,98 @@ void main() {
     await reopened.close();
     expect(wallets.map((w) => w.name), contains('From Backup'));
   });
+
+  test(
+    'successful plain restore preserves the source and its sidecar',
+    () async {
+      final source = await makeLiveDatabase('source.sqlite', 'From Backup');
+      final bytes = await source.readAsBytes();
+      final sidecar = File('${source.path}.premigration.bak');
+      await sidecar.writeAsString('user-owned sidecar');
+      final live = await makeLiveDatabase('live.sqlite', 'Old');
+      final outcome = await coordinator.run(
+        RestoreRequest(
+          backupFile: source,
+          liveDbFile: live,
+          currentSchemaVersion: kCurrentSchemaVersion,
+          allowedFormats: RestoreCoordinator.allFormats,
+        ),
+      );
+      expect(outcome.success, isTrue);
+      expect(outcome.format, RestoreFormat.plainSnapshot);
+      expect(await source.exists(), isTrue);
+      expect(await source.readAsBytes(), bytes);
+      expect(await sidecar.readAsString(), 'user-owned sidecar');
+      final reopened = AppDatabase.forTesting(NativeDatabase(live));
+      final wallets = await reopened.select(reopened.wallets).get();
+      await reopened.close();
+      expect(wallets.map((w) => w.name), contains('From Backup'));
+    },
+  );
+
+  for (final reopenSucceeds in [true, false]) {
+    test('rollback-file source is rejected before any replacement '
+        '(reopen succeeds: $reopenSucceeds)', () async {
+      final live = await makeLiveDatabase('live.sqlite', 'Old');
+      final source = await makeLiveDatabase('live.sqlite.bak', 'Backup');
+      final liveBytes = await live.readAsBytes();
+      final sourceBytes = await source.readAsBytes();
+      final filesBefore = dir.listSync().map((f) => f.path).toSet();
+      var closeCalls = 0;
+      var reopenCalls = 0;
+      final restoring = RestoreCoordinator.supportWithReopenVerifier(
+        baseSupport: _stubSupport,
+        reopenVerifier: (_, _) async {
+          reopenCalls++;
+          return reopenSucceeds;
+        },
+      );
+
+      await expectLater(
+        restoring.run(
+          RestoreRequest(
+            backupFile: source,
+            liveDbFile: live,
+            currentSchemaVersion: kCurrentSchemaVersion,
+            allowedFormats: RestoreCoordinator.allFormats,
+            closeLiveDatabase: () async => closeCalls++,
+          ),
+        ),
+        throwsA(
+          isA<BackupValidationException>().having(
+            (e) => e.message,
+            'message',
+            contains('Copy it to another location'),
+          ),
+        ),
+      );
+      expect(closeCalls, 0);
+      expect(reopenCalls, 0);
+      expect(await live.readAsBytes(), liveBytes);
+      expect(await source.readAsBytes(), sourceBytes);
+      expect(dir.listSync().map((f) => f.path).toSet(), filesBefore);
+    });
+  }
+
+  test(
+    'rollback-file source is preserved when the live database is absent',
+    () async {
+      final source = await makeLiveDatabase('live.sqlite.bak', 'Backup');
+      final sourceBytes = await source.readAsBytes();
+      final live = File(p.join(dir.path, 'live.sqlite'));
+      final outcome = await coordinator.run(
+        RestoreRequest(
+          backupFile: source,
+          liveDbFile: live,
+          currentSchemaVersion: kCurrentSchemaVersion,
+          allowedFormats: RestoreCoordinator.allFormats,
+        ),
+      );
+      expect(outcome.success, isTrue);
+      expect(await source.readAsBytes(), sourceBytes);
+      expect(await live.readAsBytes(), sourceBytes);
+    },
+  );
 
   test('portable VITTIXENC2 restore converts and replaces', () async {
     final candidateDb = AppDatabase.forTesting(
@@ -139,7 +231,7 @@ void main() {
       manifest: BackupManifest(
         createdAtUtc: '2026-11-11T09:41:00.000Z',
         applicationVersion: '1.0.0+1',
-        databaseSchemaVersion: 19,
+        databaseSchemaVersion: kCurrentSchemaVersion,
         payloadType: BackupManifest.payloadTypeSqlite,
         payloadSize: payload.length,
         payloadSha256: await BackupContainerCodec.sha256Hex(payload),
@@ -156,7 +248,7 @@ void main() {
       RestoreRequest(
         backupFile: containerFile,
         liveDbFile: liveFile,
-        currentSchemaVersion: 19,
+        currentSchemaVersion: kCurrentSchemaVersion,
         destinationDatabaseKey: 'device-b-key',
         portablePasswordProvider: () async => 'portable pw',
         closeLiveDatabase: () async {},
@@ -188,7 +280,7 @@ void main() {
         manifest: BackupManifest(
           createdAtUtc: '2026-11-11T09:41:00.000Z',
           applicationVersion: '1.0.0+1',
-          databaseSchemaVersion: 19,
+          databaseSchemaVersion: kCurrentSchemaVersion,
           payloadType: BackupManifest.payloadTypeSqlcipher,
           payloadSize: payload.length,
           payloadSha256: await BackupContainerCodec.sha256Hex(payload),
@@ -205,7 +297,7 @@ void main() {
           RestoreRequest(
             backupFile: containerFile,
             liveDbFile: liveFile,
-            currentSchemaVersion: 19,
+            currentSchemaVersion: kCurrentSchemaVersion,
             destinationDatabaseKey: 'device-b-key',
             portablePasswordProvider: () async => 'pw',
             allowedFormats: RestoreCoordinator.portableV2Only,
@@ -236,7 +328,7 @@ void main() {
         RestoreRequest(
           backupFile: containerFile,
           liveDbFile: liveFile,
-          currentSchemaVersion: 19,
+          currentSchemaVersion: kCurrentSchemaVersion,
           destinationDatabaseKey: null,
           containerPassphraseProvider: () async => 'legacy',
           allowedFormats: RestoreCoordinator.portableV2Only,
@@ -255,6 +347,7 @@ void main() {
   test('junk file is rejected', () async {
     final junk = File(p.join(dir.path, 'junk.db'))
       ..writeAsStringSync('definitely not a database' * 10);
+    final sourceBytes = await junk.readAsBytes();
     final liveFile = await makeLiveDatabase('live.sqlite', 'Old');
 
     await expectLater(
@@ -262,7 +355,7 @@ void main() {
         RestoreRequest(
           backupFile: junk,
           liveDbFile: liveFile,
-          currentSchemaVersion: 19,
+          currentSchemaVersion: kCurrentSchemaVersion,
           destinationDatabaseKey: null,
           allowedFormats: RestoreCoordinator.allFormats,
         ),
@@ -274,6 +367,8 @@ void main() {
       greaterThan(0),
       reason: 'the live database must be untouched',
     );
+    expect(await junk.exists(), isTrue);
+    expect(await junk.readAsBytes(), sourceBytes);
   });
 
   test('hard financial violation rejects the candidate', () async {
@@ -292,7 +387,7 @@ void main() {
         RestoreRequest(
           backupFile: File(p.join(dir.path, 'broken.sqlite')),
           liveDbFile: liveFile,
-          currentSchemaVersion: 19,
+          currentSchemaVersion: kCurrentSchemaVersion,
           destinationDatabaseKey: null,
           allowedFormats: RestoreCoordinator.allFormats,
         ),
@@ -340,7 +435,7 @@ void main() {
       RestoreRequest(
         backupFile: File(p.join(dir.path, 'healthy.sqlite')),
         liveDbFile: await makeLiveDatabase('live.sqlite', 'Old'),
-        currentSchemaVersion: 19,
+        currentSchemaVersion: kCurrentSchemaVersion,
         destinationDatabaseKey: null,
         allowedFormats: RestoreCoordinator.allFormats,
       ),
@@ -367,7 +462,7 @@ void main() {
         RestoreRequest(
           backupFile: File(p.join(dir.path, 'newer.sqlite')),
           liveDbFile: liveFile,
-          currentSchemaVersion: 19,
+          currentSchemaVersion: kCurrentSchemaVersion,
           destinationDatabaseKey: null,
           allowedFormats: RestoreCoordinator.allFormats,
         ),
@@ -385,7 +480,7 @@ void main() {
         RestoreRequest(
           backupFile: await makeLiveDatabase('candidate.sqlite', 'New'),
           liveDbFile: liveFile,
-          currentSchemaVersion: 19,
+          currentSchemaVersion: kCurrentSchemaVersion,
           destinationDatabaseKey: null,
           closeLiveDatabase: () async => throw StateError('database is busy'),
           allowedFormats: RestoreCoordinator.allFormats,
@@ -405,6 +500,8 @@ void main() {
   test('reopen failure triggers a verified rollback', () async {
     final liveFile = await makeLiveDatabase('live.sqlite', 'Old');
     final liveBytes = await liveFile.readAsBytes();
+    final source = await makeLiveDatabase('candidate.sqlite', 'New');
+    final sourceBytes = await source.readAsBytes();
     var reopenCalls = 0;
 
     final failing = RestoreCoordinator.supportWithReopenVerifier(
@@ -420,9 +517,9 @@ void main() {
     await expectLater(
       failing.run(
         RestoreRequest(
-          backupFile: await makeLiveDatabase('candidate.sqlite', 'New'),
+          backupFile: source,
           liveDbFile: liveFile,
-          currentSchemaVersion: 19,
+          currentSchemaVersion: kCurrentSchemaVersion,
           destinationDatabaseKey: null,
           closeLiveDatabase: () async {},
           allowedFormats: RestoreCoordinator.allFormats,
@@ -432,6 +529,8 @@ void main() {
     );
     expect(reopenCalls, 2);
     expect(await liveFile.readAsBytes(), equals(liveBytes));
+    expect(await source.exists(), isTrue);
+    expect(await source.readAsBytes(), sourceBytes);
   });
 
   test('rollback that cannot be verified is reported honestly', () async {
@@ -448,7 +547,7 @@ void main() {
         RestoreRequest(
           backupFile: await makeLiveDatabase('candidate.sqlite', 'New'),
           liveDbFile: liveFile,
-          currentSchemaVersion: 19,
+          currentSchemaVersion: kCurrentSchemaVersion,
           destinationDatabaseKey: null,
           closeLiveDatabase: () async {},
           allowedFormats: RestoreCoordinator.allFormats,
@@ -476,7 +575,7 @@ void main() {
         manifest: BackupManifest(
           createdAtUtc: '2026-11-11T09:41:00.000Z',
           applicationVersion: '1.0.0+1',
-          databaseSchemaVersion: 19,
+          databaseSchemaVersion: kCurrentSchemaVersion,
           payloadType: BackupManifest.payloadTypeSqlite,
           payloadSize: payload.length,
           payloadSha256: await BackupContainerCodec.sha256Hex(payload),
@@ -494,7 +593,7 @@ void main() {
           RestoreRequest(
             backupFile: containerFile,
             liveDbFile: liveFile,
-            currentSchemaVersion: 19,
+            currentSchemaVersion: kCurrentSchemaVersion,
             destinationDatabaseKey: 'device-b-key',
             portablePasswordProvider: () async => 'pw',
             closeLiveDatabase: () async => closeCalls++,
@@ -525,7 +624,7 @@ void main() {
       RestoreRequest(
         backupFile: await makeLiveDatabase('candidate1.sqlite', 'A'),
         liveDbFile: liveFile,
-        currentSchemaVersion: 19,
+        currentSchemaVersion: kCurrentSchemaVersion,
         destinationDatabaseKey: null,
         closeLiveDatabase: () async {
           firstStarted = true;
@@ -544,7 +643,7 @@ void main() {
         RestoreRequest(
           backupFile: await makeLiveDatabase('candidate2.sqlite', 'B'),
           liveDbFile: File(p.join(dir.path, 'other.sqlite')),
-          currentSchemaVersion: 19,
+          currentSchemaVersion: kCurrentSchemaVersion,
           destinationDatabaseKey: null,
           allowedFormats: RestoreCoordinator.allFormats,
         ),
@@ -597,7 +696,7 @@ void main() {
         manifest: BackupManifest(
           createdAtUtc: '2026-11-11T09:41:00.000Z',
           applicationVersion: '1.0.0+1',
-          databaseSchemaVersion: 19,
+          databaseSchemaVersion: kCurrentSchemaVersion,
           payloadType: BackupManifest.payloadTypeSqlite,
           payloadSize: payload.length,
           payloadSha256: await BackupContainerCodec.sha256Hex(payload),
@@ -615,7 +714,7 @@ void main() {
         backupFile: containerFile,
         passphrase: 'pw',
         databaseKey: 'device-b-key',
-        currentSchemaVersion: 19,
+        currentSchemaVersion: kCurrentSchemaVersion,
         // Desktop test builds of SQLite lack `sqlcipher_export`; the
         // destination-key conversion is exercised through the seam.
         sqlcipherMigrator:

@@ -31,6 +31,13 @@ class Transactions extends Table {
   /// reporting and edited or deleted as a unit. Null for ordinary entries.
   TextColumn get transferGroupId => text().nullable()();
 
+  /// How the transaction was paid (a `PaymentMethod` name), if recorded.
+  TextColumn get paymentMethod => text().nullable()();
+
+  /// Id of the transaction this row refunds, or null. A refund is an
+  /// opposite-type entry that nets against the original in monthly totals.
+  IntColumn get refundOfId => integer().nullable()();
+
   // Timestamps
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();

@@ -782,7 +782,7 @@ void main() {
         manifest: BackupManifest(
           createdAtUtc: '2026-11-11T09:41:00.000Z',
           applicationVersion: '1.0.0+1',
-          databaseSchemaVersion: 19,
+          databaseSchemaVersion: kCurrentSchemaVersion,
           payloadType: BackupManifest.payloadTypeSqlcipher,
           payloadSize: payload.length,
           payloadSha256: sha,

@@ -7,6 +7,9 @@ import 'package:vittix_wallet/core/presentation/reassign_delete_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Whether the category list also shows archived categories.
+final showArchivedCategoriesProvider = StateProvider<bool>((ref) => false);
+
 class CategoryScreen extends ConsumerWidget {
   const CategoryScreen({super.key});
 
@@ -57,6 +60,35 @@ class CategoryScreen extends ConsumerWidget {
       frontier = next;
     }
     return ids;
+  }
+
+  Future<void> _toggleArchive(
+    BuildContext context,
+    WidgetRef ref,
+    Category category,
+  ) async {
+    final archive = !category.isArchived;
+    try {
+      await ref
+          .read(setCategoryArchivedUseCaseProvider)
+          .call(category.id, archived: archive);
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update category: $error')),
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          archive
+              ? 'Category "${category.name}" archived'
+              : 'Category "${category.name}" restored',
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmDelete(
@@ -188,14 +220,28 @@ class CategoryScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final showArchived = ref.watch(showArchivedCategoriesProvider);
     final categoriesStream = ref
         .watch(watchAllCategoriesUseCaseProvider)
-        .call();
+        .call(includeArchived: showArchived);
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Categories')),
+      appBar: AppBar(
+        title: const Text('Categories'),
+        actions: [
+          IconButton(
+            tooltip: showArchived ? 'Hide archived' : 'Show archived',
+            icon: Icon(
+              showArchived ? Icons.inventory_2 : Icons.inventory_2_outlined,
+            ),
+            onPressed: () =>
+                ref.read(showArchivedCategoriesProvider.notifier).state =
+                    !showArchived,
+          ),
+        ],
+      ),
       body: StreamBuilder<List<Category>>(
         stream: categoriesStream,
         builder: (context, snapshot) {
@@ -265,7 +311,14 @@ class CategoryScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  subtitle: category.isDefault ? const Text('Default') : null,
+                  subtitle: (category.isDefault || category.isArchived)
+                      ? Text(
+                          [
+                            if (category.isDefault) 'Default',
+                            if (category.isArchived) 'Archived',
+                          ].join(' \u00b7 '),
+                        )
+                      : null,
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -274,6 +327,15 @@ class CategoryScreen extends ConsumerWidget {
                         tooltip: 'Edit',
                         onPressed: () =>
                             _showEditDialog(context, ref, category),
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          category.isArchived
+                              ? Icons.unarchive_outlined
+                              : Icons.archive_outlined,
+                        ),
+                        tooltip: category.isArchived ? 'Restore' : 'Archive',
+                        onPressed: () => _toggleArchive(context, ref, category),
                       ),
                       IconButton(
                         icon: Icon(

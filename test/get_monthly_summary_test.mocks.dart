@@ -6,6 +6,7 @@
 import 'dart:async' as _i3;
 
 import 'package:mockito/mockito.dart' as _i1;
+import 'package:vittix_wallet/domain/entities/category.dart' as _i6;
 import 'package:vittix_wallet/domain/entities/transaction.dart' as _i4;
 import 'package:vittix_wallet/domain/entities/trend_data_point.dart' as _i5;
 import 'package:vittix_wallet/features/transactions/domain/transaction_repository.dart'
@@ -114,6 +115,67 @@ class MockTransactionRepository extends _i1.Mock
               #addTransfer,
               [outgoing, incoming],
               {#source: source},
+            ),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<void> addBalanceAdjustment(
+    _i4.Transaction? adjustment, {
+    String? source = 'user',
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(
+              #addBalanceAdjustment,
+              [adjustment],
+              {#source: source},
+            ),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<int> deleteTransactions(List<int>? ids) =>
+      (super.noSuchMethod(
+            Invocation.method(#deleteTransactions, [ids]),
+            returnValue: _i3.Future<int>.value(0),
+          )
+          as _i3.Future<int>);
+
+  @override
+  _i3.Future<int> recategorizeTransactions(
+    List<int>? ids,
+    _i6.Category? category,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#recategorizeTransactions, [ids, category]),
+            returnValue: _i3.Future<int>.value(0),
+          )
+          as _i3.Future<int>);
+
+  @override
+  _i3.Future<double> getRefundedAmount(int? originalId) =>
+      (super.noSuchMethod(
+            Invocation.method(#getRefundedAmount, [originalId]),
+            returnValue: _i3.Future<double>.value(0.0),
+          )
+          as _i3.Future<double>);
+
+  @override
+  _i3.Future<void> addRefund(
+    _i4.Transaction? original, {
+    required double? amount,
+    DateTime? date,
+    String? note,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(
+              #addRefund,
+              [original],
+              {#amount: amount, #date: date, #note: note},
             ),
             returnValue: _i3.Future<void>.value(),
             returnValueForMissingStub: _i3.Future<void>.value(),

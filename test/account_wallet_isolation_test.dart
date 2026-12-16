@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide
@@ -153,35 +154,40 @@ void main() {
         );
 
     // Seed Wallet A memberships
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountOwnerA,
         role: WalletRole.owner,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountAdminA,
         role: WalletRole.admin,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountMemberA,
         role: WalletRole.member,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountViewerA,
         role: WalletRole.viewer,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountInactiveA,
@@ -191,7 +197,8 @@ void main() {
     );
 
     // Seed Wallet B memberships
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdB,
         accountId: accountOwnerB,
@@ -206,8 +213,16 @@ void main() {
 
   group('P1-1 Account Wallet Isolation & RBAC Tests', () {
     test('Test 1 — Account Read Isolation by Wallet ID', () async {
-      final repoA = AccountRepositoryImpl(accountDao, walletIdA, walletDao);
-      final repoB = AccountRepositoryImpl(accountDao, walletIdB, walletDao);
+      final repoA = AccountRepositoryImpl(
+        accountDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
+      final repoB = AccountRepositoryImpl(
+        accountDao,
+        walletIdB,
+        await ownerFixtureDao(database, walletIdB),
+      );
 
       final accountsA = await repoA.watchAllAccounts().first;
       final accountsB = await repoB.watchAllAccounts().first;
@@ -234,7 +249,11 @@ void main() {
     });
 
     test('Test 2 — Account Lookup Cannot Cross Wallet Boundary', () async {
-      final repoA = AccountRepositoryImpl(accountDao, walletIdA, walletDao);
+      final repoA = AccountRepositoryImpl(
+        accountDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
 
       final foundA = await repoA.getAccountById(testAccA1);
       expect(foundA, isNotNull);
@@ -246,7 +265,11 @@ void main() {
     });
 
     test('Test 3 — Cross-Wallet Account Update Rejected', () async {
-      final repoA = AccountRepositoryImpl(accountDao, walletIdA, walletDao);
+      final repoA = AccountRepositoryImpl(
+        accountDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
 
       final crossWalletAccount = account_domain.Account(
         id: testAccB1, // Account belonging to Wallet B
@@ -265,7 +288,11 @@ void main() {
     });
 
     test('Test 4 — Cross-Wallet Account Deletion Rejected', () async {
-      final repoA = AccountRepositoryImpl(accountDao, walletIdA, walletDao);
+      final repoA = AccountRepositoryImpl(
+        accountDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
 
       // Attempt deleting Wallet B account using Wallet A repo
       await repoA.deleteAccount(testAccB1);
@@ -290,6 +317,7 @@ void main() {
           accountDao,
           walletIdA,
           walletDao,
+          accountOwnerA,
         );
         final newAcc = const account_domain.Account(
           id: 0,

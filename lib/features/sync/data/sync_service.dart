@@ -1,3 +1,4 @@
+import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 // BROKEN DEPENDENCY RESOLVED
 
 import 'dart:convert';
@@ -84,6 +85,12 @@ class SyncNotifier extends StateNotifier<SyncState> {
     int walletId, {
     int? actorAccountId,
   }) async {
+    final actor = ref.read(activeActorProvider).asData?.value;
+    if (actorAccountId != null && actorAccountId != actor?.accountId) {
+      throw const WalletPermissionDeniedException(
+        'The sync actor must match the selected wallet member.',
+      );
+    }
     final isValid = await db.walletDao.isWalletValid(
       walletId,
       actorAccountId: actorAccountId,
@@ -94,14 +101,13 @@ class SyncNotifier extends StateNotifier<SyncState> {
       );
     }
 
-    if (actorAccountId != null) {
-      await db.walletDao.checkPermission(
-        walletId: walletId,
-        permissionCheck: (s, r) => s.canSynchronizeWallet(r),
-        actorAccountId: actorAccountId,
-        actionName: 'synchronize data',
-      );
-    }
+    await ref
+        .read(activeWalletDaoProvider)
+        .checkPermission(
+          walletId: walletId,
+          permissionCheck: (s, r) => s.canSynchronizeWallet(r),
+          actionName: 'synchronize data',
+        );
   }
 
   Future<String> _deviceId() async {
@@ -497,6 +503,10 @@ class SyncNotifier extends StateNotifier<SyncState> {
           ? ''
           : ref.read(syncPassphraseProvider);
       final lastSyncDateTime = ref.read(lastSyncTimeProvider);
+      if (targetWalletId == null && ref.read(currentWalletIdProvider) == 0) {
+        await ref.read(sharedPreferencesProvider.future);
+        await ref.read(currentWalletIdProvider.notifier).revalidate();
+      }
       final int walletId = targetWalletId ?? ref.read(currentWalletIdProvider);
 
       await _validateSyncAuthorization(

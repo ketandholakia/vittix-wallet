@@ -29,8 +29,10 @@ abstract class WalletInvitationRepository {
 
 class WalletInvitationRepositoryImpl implements WalletInvitationRepository {
   final WalletDao _walletDao;
+  final WalletDao _actorDao;
 
-  WalletInvitationRepositoryImpl(this._walletDao);
+  WalletInvitationRepositoryImpl(this._walletDao, {WalletDao? actorDao})
+    : _actorDao = actorDao ?? _walletDao;
 
   @override
   Future<int> createInvitation({
@@ -40,12 +42,12 @@ class WalletInvitationRepositoryImpl implements WalletInvitationRepository {
     required int invitedByAccountId,
     DateTime? expiresAt,
   }) async {
-    final inviterRole = await _walletDao.getRoleInWallet(
+    final inviterRole = await _actorDao.getRoleInWallet(
       walletId,
       actorAccountId: invitedByAccountId,
     );
 
-    await _walletDao.checkPermission(
+    await _actorDao.checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageMembers(r),
       actorAccountId: invitedByAccountId,
@@ -62,7 +64,7 @@ class WalletInvitationRepositoryImpl implements WalletInvitationRepository {
       throw Exception('Invalid expiration date');
     }
 
-    return _walletDao.insertInvitation(
+    return _actorDao.insertInvitation(
       WalletInvitationsCompanion.insert(
         walletId: walletId,
         invitedByAccountId: Value(invitedByAccountId),
@@ -114,13 +116,18 @@ class WalletInvitationRepositoryImpl implements WalletInvitationRepository {
         );
       }
 
-      await _walletDao.insertMember(
-        WalletMembersCompanion.insert(
-          walletId: invitation.walletId,
-          accountId: invitation.accountId,
-          role: invitation.role,
-        ),
-      );
+      // Token consumption above is the authorization for joining. Do not route
+      // an invitee through the existing-member management permission boundary.
+      final database = _walletDao.attachedDatabase;
+      await database
+          .into(database.walletMembers)
+          .insert(
+            WalletMembersCompanion.insert(
+              walletId: invitation.walletId,
+              accountId: invitation.accountId,
+              role: invitation.role,
+            ),
+          );
 
       await _walletDao.logInvitationActivity(
         walletId: invitation.walletId,
@@ -143,7 +150,7 @@ class WalletInvitationRepositoryImpl implements WalletInvitationRepository {
     required int activeAccountId,
     required int walletId,
   }) async {
-    await _walletDao.checkPermission(
+    await _actorDao.checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageMembers(r),
       actorAccountId: activeAccountId,
@@ -169,7 +176,7 @@ class WalletInvitationRepositoryImpl implements WalletInvitationRepository {
         throw Exception('Revocation failed due to state conflict');
       }
 
-      await _walletDao.logInvitationActivity(
+      await _actorDao.logInvitationActivity(
         walletId: invitation.walletId,
         invitationId: invitation.id,
         action: 'INVITATION_REVOKED',

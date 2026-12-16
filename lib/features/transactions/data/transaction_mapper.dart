@@ -3,6 +3,7 @@ import 'package:vittix_wallet/features/accounts/data/account_mapper.dart';
 import 'package:vittix_wallet/data/local/app_database.dart' as db;
 import 'package:vittix_wallet/data/local/mappers/category_mapper.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart' as domain;
+import 'package:vittix_wallet/features/transactions/domain/payment_method.dart';
 
 extension TransactionWithDetailsMapper on db.TransactionWithDetails {
   domain.Transaction toDomain() {
@@ -14,6 +15,8 @@ extension TransactionWithDetailsMapper on db.TransactionWithDetails {
       type: domain.TransactionType.values.byName(transaction.type.name),
       category: category.toDomain(),
       account: account.toDomain(),
+      paymentMethod: PaymentMethodX.tryParse(transaction.paymentMethod),
+      refundOfId: transaction.refundOfId,
       // payee: payee != null ? domain.Payee(id: payee!.id, name: payee!.name) : null,
       tags:
           [], // tags.map((t) => domain.Tag(id: t.id, name: t.name, color: t.color)).toList(),
@@ -35,6 +38,8 @@ extension TransactionDomainMapper on domain.Transaction {
       type: Value(db.TransactionType.values.byName(type.name)),
       categoryId: Value(category.id),
       accountId: Value(account.id),
+      paymentMethod: Value(paymentMethod?.name),
+      refundOfId: Value(refundOfId),
       // payeeId: Value(payee?.id),
     );
   }

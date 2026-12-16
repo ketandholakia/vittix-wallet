@@ -17,9 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' as drift;
 
 // Provider for the current month's summary report with multi-currency support.
-final monthlyReportProvider = FutureProvider.autoDispose<MonthlyReport>((
-  ref,
-) async {
+final monthlyReportProvider = StreamProvider.autoDispose<MonthlyReport>((ref) {
   final db = ref.watch(databaseProvider);
   final walletId = ref.watch(currentWalletIdProvider);
   final month = DateTime.now();
@@ -28,36 +26,46 @@ final monthlyReportProvider = FutureProvider.autoDispose<MonthlyReport>((
   // day of the month (which carry a time of day) are not dropped.
   final nextMonthStart = DateTime(month.year, month.month + 1, 1);
 
-  final transactions =
-      await (db.select(db.transactions)..where(
-            (t) =>
-                t.walletId.equals(walletId) &
-                t.date.isBiggerOrEqualValue(firstDay) &
-                t.date.isSmallerThanValue(nextMonthStart) &
-                // Transfers move money between the user's own accounts, so they
-                // must not inflate income or expense totals.
-                t.transferGroupId.isNull(),
-          ))
-          .get();
+  final query = (db.select(db.transactions)
+    ..where(
+      (t) =>
+          t.walletId.equals(walletId) &
+          t.date.isBiggerOrEqualValue(firstDay) &
+          t.date.isSmallerThanValue(nextMonthStart) &
+          // Transfers move money between the user's own accounts, so they
+          // must not inflate income or expense totals.
+          t.transferGroupId.isNull(),
+    ));
 
-  double totalIncome = 0;
-  double totalExpense = 0;
+  // Re-emits whenever the transactions table changes, so the dashboard
+  // refreshes automatically after an entry is added/edited/deleted.
+  return query.watch().map((transactions) {
+    double totalIncome = 0;
+    double totalExpense = 0;
 
-  for (final t in transactions) {
-    final amountInBase = t.amount;
+    for (final t in transactions) {
+      final amountInBase = t.amount;
 
-    if (t.type.name == 'income') {
-      totalIncome += amountInBase;
-    } else if (t.type.name == 'expense') {
-      totalExpense += amountInBase;
+      if (t.refundOfId != null) {
+        // A refund nets against the side it reverses.
+        if (t.type.name == 'income') {
+          totalExpense -= amountInBase;
+        } else {
+          totalIncome -= amountInBase;
+        }
+      } else if (t.type.name == 'income') {
+        totalIncome += amountInBase;
+      } else if (t.type.name == 'expense') {
+        totalExpense += amountInBase;
+      }
     }
-  }
 
-  return MonthlyReport(
-    totalIncome: totalIncome,
-    totalExpense: totalExpense,
-    transactions: const [],
-  );
+    return MonthlyReport(
+      totalIncome: totalIncome,
+      totalExpense: totalExpense,
+      transactions: const [],
+    );
+  });
 });
 
 // Provider for the list of recent transactions.

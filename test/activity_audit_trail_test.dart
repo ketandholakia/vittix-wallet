@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -297,7 +298,7 @@ void main() {
         actorAccountId: accountOwnerA,
       );
 
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       final remaining = await (database.select(
         database.walletActivities,

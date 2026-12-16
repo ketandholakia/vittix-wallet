@@ -1,3 +1,4 @@
+import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
 import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/core/providers/database_provider.dart';
@@ -86,7 +87,7 @@ class _SmsImportScreenState extends ConsumerState<SmsImportScreen> {
       final walletId = ref.read(currentWalletIdProvider);
 
       final isWalletValid = await ref
-          .read(walletDaoProvider)
+          .read(activeWalletDaoProvider)
           .isWalletValid(walletId);
       if (!isWalletValid) {
         setState(() {
@@ -97,7 +98,7 @@ class _SmsImportScreenState extends ConsumerState<SmsImportScreen> {
       }
 
       await ref
-          .read(walletDaoProvider)
+          .read(activeWalletDaoProvider)
           .logOnboardingActivity(
             walletId: walletId,
             action: 'sms_setup_started',
@@ -204,7 +205,7 @@ class _SmsImportScreenState extends ConsumerState<SmsImportScreen> {
         _loading = false;
       });
       await ref
-          .read(walletDaoProvider)
+          .read(activeWalletDaoProvider)
           .logOnboardingActivity(
             walletId: walletId,
             action: 'sms_setup_completed',
@@ -240,7 +241,7 @@ class _SmsImportScreenState extends ConsumerState<SmsImportScreen> {
     final walletId = ref.read(currentWalletIdProvider);
 
     final isWalletValid = await ref
-        .read(walletDaoProvider)
+        .read(activeWalletDaoProvider)
         .isWalletValid(walletId);
     if (!isWalletValid) {
       if (mounted) {
@@ -336,7 +337,7 @@ class _SmsImportScreenState extends ConsumerState<SmsImportScreen> {
           duplicateDetections: _duplicateDetections + skippedDuplicates,
         );
     await ref
-        .read(walletDaoProvider)
+        .read(activeWalletDaoProvider)
         .logOnboardingActivity(
           walletId: walletId,
           action: 'sms_import_completed',

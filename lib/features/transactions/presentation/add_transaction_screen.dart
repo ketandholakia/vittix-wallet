@@ -5,6 +5,9 @@ import 'package:vittix_wallet/core/providers/usecase_providers.dart';
 import 'package:vittix_wallet/domain/entities/category.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart' as domain;
 import 'package:vittix_wallet/core/domain/payee.dart' as domain_payee;
+import 'package:vittix_wallet/core/providers/repository_providers.dart';
+import 'package:vittix_wallet/features/transactions/domain/payment_method.dart';
+import 'package:vittix_wallet/features/transactions/domain/transaction_template.dart';
 import 'package:vittix_wallet/core/domain/tag.dart' as domain_tag;
 import 'package:vittix_wallet/core/domain/attachment.dart' as domain_attachment;
 import 'package:flutter/material.dart';
@@ -48,6 +51,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   bool _categorySuggested = false;
 
   domain_payee.Payee? _selectedPayee;
+  PaymentMethod? _paymentMethod;
   List<domain_tag.Tag> _selectedTags = [];
   List<domain_attachment.Attachment> _attachments = [];
 
@@ -76,11 +80,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       _selectedAccount = tx.account;
       _selectedDate = tx.date;
       _selectedPayee = tx.payee;
+      _paymentMethod = tx.paymentMethod;
       _selectedTags = List.from(tx.tags);
       _attachments = List.from(tx.attachments);
     } else {
       if (widget.initialType != null) {
         _selectedType = widget.initialType!;
+      } else if (ref.read(lastSelectedTypeIsIncomeProvider)) {
+        _selectedType = domain.TransactionType.income;
       }
       if (widget.initialAmount != null) {
         _amountController.text = _amountFormatter.formatDouble(
@@ -116,6 +123,137 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
   /// Look up the most commonly used category for notes matching [noteText]
   /// from past transactions and suggest it.
+  Future<void> _pickTemplate() async {
+    final repo = ref.read(transactionTemplateRepositoryProvider);
+    final templates = await repo.watchTemplates().first;
+    if (!mounted) return;
+    if (templates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No templates yet. Fill in a transaction and tap "Save as template".',
+          ),
+        ),
+      );
+      return;
+    }
+    final picked = await showModalBottomSheet<TransactionTemplate>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final t in templates)
+              ListTile(
+                leading: Icon(
+                  t.type == domain.TransactionType.income
+                      ? Icons.arrow_downward
+                      : Icons.arrow_upward,
+                ),
+                title: Text(t.name),
+                subtitle: Text(
+                  t.amount > 0 ? t.amount.toStringAsFixed(2) : 'Any amount',
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'Delete template',
+                  onPressed: () async {
+                    await repo.deleteTemplate(t.id);
+                    if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+                  },
+                ),
+                onTap: () => Navigator.of(sheetContext).pop(t),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final categories = await ref
+        .read(watchAllCategoriesUseCaseProvider)
+        .call()
+        .first;
+    final accounts = await ref
+        .read(watchAllAccountsUseCaseProvider)
+        .call()
+        .first;
+    if (!mounted) return;
+    setState(() {
+      _selectedType = picked.type;
+      if (picked.amount > 0) {
+        _amountController.text = _amountFormatter.formatDouble(picked.amount);
+      }
+      _noteController.text = picked.note ?? '';
+      _paymentMethod = picked.paymentMethod;
+      for (final c in categories) {
+        if (c.id == picked.categoryId) _selectedCategory = c;
+      }
+      for (final a in accounts) {
+        if (a.id == picked.accountId) _selectedAccount = a;
+      }
+    });
+  }
+
+  Future<void> _saveAsTemplate() async {
+    final category = _selectedCategory;
+    final account = _selectedAccount;
+    if (category == null || account == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pick a category and account first.')),
+      );
+      return;
+    }
+    final nameController = TextEditingController(text: category.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Save as template'),
+        content: TextField(
+          controller: nameController,
+          autofocus: true,
+          maxLength: 50,
+          decoration: const InputDecoration(labelText: 'Template name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(nameController.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    nameController.dispose();
+    if (name == null || name.isEmpty || !mounted) return;
+    final amount = _amountController.text.trim().isEmpty
+        ? 0.0
+        : _amountFormatter.getDouble();
+    await ref
+        .read(transactionTemplateRepositoryProvider)
+        .addTemplate(
+          TransactionTemplate(
+            id: 0,
+            name: name,
+            type: _selectedType,
+            amount: amount,
+            categoryId: category.id,
+            accountId: account.id,
+            note: _noteController.text.trim().isEmpty
+                ? null
+                : _noteController.text.trim(),
+            paymentMethod: _paymentMethod,
+          ),
+        );
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Template "$name" saved')));
+  }
+
   Future<void> _suggestCategoryFromNote(String noteText) async {
     if (noteText.length < 3 || _isEditing || _categorySuggested) return;
     final query = noteText.toLowerCase();
@@ -194,6 +332,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         payee: _selectedPayee,
         tags: _selectedTags,
         attachments: _attachments,
+        paymentMethod: _paymentMethod,
         createdAt: existing?.createdAt ?? DateTime.now(),
         updatedAt: DateTime.now(),
       );
@@ -240,6 +379,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
         await ref.read(addTransactionUseCaseProvider).call(transaction);
         ref
+            .read(lastSelectedTypeIsIncomeProvider.notifier)
+            .update(_selectedType == domain.TransactionType.income);
+        ref
             .read(lastSelectedAccountIdProvider.notifier)
             .updateLastSelectedAccountId(_selectedAccount!.id);
         ref
@@ -282,13 +424,30 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final categories = ref.watch(watchAllCategoriesUseCaseProvider).call();
-    final accounts = ref.watch(watchAllAccountsUseCaseProvider).call();
+    // An edited transaction may point at an archived account or category;
+    // keep those selectable so the form can still show and save it.
+    final categories = ref
+        .watch(watchAllCategoriesUseCaseProvider)
+        .call(includeArchived: _isEditing);
+    final accounts = ref
+        .watch(watchAllAccountsUseCaseProvider)
+        .call(includeArchived: _isEditing);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'Edit Transaction' : 'Add Transaction'),
         actions: [
+          if (!_isEditing)
+            IconButton(
+              icon: const Icon(Icons.bookmarks_outlined),
+              tooltip: 'Use a template',
+              onPressed: _pickTemplate,
+            ),
+          IconButton(
+            icon: const Icon(Icons.bookmark_add_outlined),
+            tooltip: 'Save as template',
+            onPressed: _saveAsTemplate,
+          ),
           IconButton(icon: const Icon(Icons.check), onPressed: _saveForm),
         ],
       ),
@@ -561,6 +720,28 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                   text: DateFormat.yMMMd().format(_selectedDate),
                 ),
                 onTap: _pickDate,
+              ),
+              const SizedBox(height: 16),
+
+              DropdownButtonFormField<PaymentMethod?>(
+                initialValue: _paymentMethod,
+                decoration: const InputDecoration(
+                  labelText: 'Payment method (Optional)',
+                  prefixIcon: Icon(Icons.payment),
+                ),
+                items: [
+                  const DropdownMenuItem<PaymentMethod?>(
+                    value: null,
+                    child: Text('Not specified'),
+                  ),
+                  ...PaymentMethod.values.map(
+                    (m) => DropdownMenuItem<PaymentMethod?>(
+                      value: m,
+                      child: Text(m.label),
+                    ),
+                  ),
+                ],
+                onChanged: (value) => setState(() => _paymentMethod = value),
               ),
               const SizedBox(height: 16),
 

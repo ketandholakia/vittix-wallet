@@ -6,5 +6,6 @@ class WatchAllAccounts {
 
   WatchAllAccounts(this.repository);
 
-  Stream<List<Account>> call() => repository.watchAllAccounts();
+  Stream<List<Account>> call({bool includeArchived = false}) =>
+      repository.watchAllAccounts(includeArchived: includeArchived);
 }

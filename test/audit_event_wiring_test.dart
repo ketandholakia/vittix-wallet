@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/data/local/app_database.dart'
     hide
@@ -84,7 +85,8 @@ void main() {
           ),
         );
 
-    memberIdA = await walletDao.insertMember(
+    memberIdA = await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountIdA,
@@ -92,13 +94,15 @@ void main() {
       ),
     );
 
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdB,
         accountId: accountIdB,
         role: WalletRole.owner,
       ),
     );
+    walletDao = await ownerFixtureDao(database, walletIdA);
   });
 
   tearDown(() async => database.close());
@@ -126,7 +130,7 @@ void main() {
       final repo = AccountRepositoryImpl(
         database.accountDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       await repo.addAccount(
         const acct.Account(
@@ -149,7 +153,7 @@ void main() {
       final repo = AccountRepositoryImpl(
         database.accountDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       await repo.updateAccount(
         acct.Account(
@@ -168,7 +172,7 @@ void main() {
       final repo = AccountRepositoryImpl(
         database.accountDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       await repo.deleteAccount(accountIdA);
       expect(await countAuditEvents(walletIdA, 'ACCOUNT_DELETED'), 1);
@@ -180,7 +184,7 @@ void main() {
       final repoA = AccountRepositoryImpl(
         database.accountDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       await repoA.addAccount(
         const acct.Account(
@@ -206,7 +210,7 @@ void main() {
       final repo = BudgetRepositoryImpl(
         database.budgetDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       await repo.addBudget(
         budget_domain.Budget(
@@ -232,7 +236,7 @@ void main() {
       final repo = BudgetRepositoryImpl(
         database.budgetDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       await repo.addBudget(
         budget_domain.Budget(
@@ -262,7 +266,7 @@ void main() {
       final repo = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       final tx = domain.Transaction(
         id: 0,
@@ -297,7 +301,7 @@ void main() {
       final repo = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       final tx = domain.Transaction(
         id: 0,
@@ -335,7 +339,7 @@ void main() {
       final repo = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       final tx = domain.Transaction(
         id: 0,
@@ -499,7 +503,8 @@ void main() {
               color: '00FF00',
             ),
           );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: acctId,
@@ -517,7 +522,7 @@ void main() {
       final repo = AccountRepositoryImpl(
         database.accountDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       await repo.addAccount(
         const acct.Account(
@@ -550,7 +555,7 @@ void main() {
       final repo = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
-        walletDao,
+        await ownerFixtureDao(database, walletIdA),
       );
       final tx = domain.Transaction(
         id: 0,

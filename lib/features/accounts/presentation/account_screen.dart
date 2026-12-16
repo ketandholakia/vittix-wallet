@@ -8,6 +8,9 @@ import 'package:vittix_wallet/core/presentation/reassign_delete_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Whether the account list also shows archived accounts.
+final showArchivedAccountsProvider = StateProvider<bool>((ref) => false);
+
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
 
@@ -34,6 +37,142 @@ class AccountScreen extends ConsumerWidget {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Account "${updated.name}" updated')),
+    );
+  }
+
+  Future<void> _showAdjustDialog(
+    BuildContext context,
+    WidgetRef ref,
+    AccountWithBalance item,
+  ) async {
+    final currencyFormat = ref.read(currencyFormatProvider);
+    final amountController = TextEditingController();
+    final noteController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Adjust balance'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Balance in the app: ${currencyFormat.format(item.balance)}',
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: amountController,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Actual balance'),
+                validator: (value) =>
+                    double.tryParse(value?.trim() ?? '') == null
+                    ? 'Enter a number'
+                    : null,
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: noteController,
+                decoration: const InputDecoration(labelText: 'Note (optional)'),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'A correcting entry is added. It does not count as income '
+                'or spending.',
+                style: Theme.of(dialogContext).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.of(dialogContext).pop(true);
+              }
+            },
+            child: const Text('Adjust'),
+          ),
+        ],
+      ),
+    );
+
+    final actual = double.tryParse(amountController.text.trim());
+    final note = noteController.text;
+    amountController.dispose();
+    noteController.dispose();
+    if (confirmed != true || actual == null || !context.mounted) return;
+
+    try {
+      final diff = await ref
+          .read(adjustAccountBalanceUseCaseProvider)
+          .call(
+            item.account,
+            currentBalance: item.balance,
+            actualBalance: actual,
+            note: note,
+          );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            diff == null
+                ? 'Balance already matches.'
+                : 'Balance adjusted by ${currencyFormat.format(diff)}',
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not adjust balance: $error')),
+      );
+    }
+  }
+
+  Future<void> _toggleArchive(
+    BuildContext context,
+    WidgetRef ref,
+    Account account,
+  ) async {
+    final archive = !account.isArchived;
+    if (archive && account.isDefault) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Default accounts cannot be archived.')),
+      );
+      return;
+    }
+    try {
+      await ref
+          .read(setAccountArchivedUseCaseProvider)
+          .call(account.id, archived: archive);
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update account: $error')),
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          archive
+              ? 'Account "${account.name}" archived'
+              : 'Account "${account.name}" restored',
+        ),
+      ),
     );
   }
 
@@ -142,15 +281,29 @@ class AccountScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final showArchived = ref.watch(showArchivedAccountsProvider);
     final accountsStream = ref
         .watch(watchAccountsWithBalanceUseCaseProvider)
-        .call();
+        .call(includeArchived: showArchived);
     final currencyFormat = ref.watch(currencyFormatProvider);
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Accounts')),
+      appBar: AppBar(
+        title: const Text('Accounts'),
+        actions: [
+          IconButton(
+            tooltip: showArchived ? 'Hide archived' : 'Show archived',
+            icon: Icon(
+              showArchived ? Icons.inventory_2 : Icons.inventory_2_outlined,
+            ),
+            onPressed: () =>
+                ref.read(showArchivedAccountsProvider.notifier).state =
+                    !showArchived,
+          ),
+        ],
+      ),
       body: StreamBuilder<List<AccountWithBalance>>(
         stream: accountsStream,
         builder: (context, snapshot) {
@@ -186,51 +339,83 @@ class AccountScreen extends ConsumerWidget {
                   ? 'Owed'
                   : 'Balance';
 
-              return ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: account.color.withValues(alpha: 0.2),
-                  child: Icon(account.icon, color: account.color),
-                ),
-                title: Text(
-                  '${account.name} (#${account.id})',
-                  style: textTheme.bodyLarge,
-                ),
-                subtitle: Text(
-                  '${account.type.label}${account.isDefault ? ' · Default' : ''}',
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(balanceLabel, style: textTheme.bodySmall),
-                        Text(
-                          currencyFormat.format(item.balance),
-                          style: textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: account.type.isLiability && item.balance > 0
-                                ? colorScheme.error
-                                : colorScheme.primary,
+              return Opacity(
+                opacity: account.isArchived ? 0.55 : 1,
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: account.color.withValues(alpha: 0.2),
+                    child: Icon(account.icon, color: account.color),
+                  ),
+                  title: Text(
+                    '${account.name} (#${account.id})',
+                    style: textTheme.bodyLarge,
+                  ),
+                  subtitle: Text(
+                    [
+                      account.type.label,
+                      if (account.groupName != null) account.groupName!,
+                      if (account.isDefault) 'Default',
+                      if (account.isArchived) 'Archived',
+                    ].join(' \u00b7 '),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(balanceLabel, style: textTheme.bodySmall),
+                          Text(
+                            currencyFormat.format(item.balance),
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color:
+                                  account.type.isLiability && item.balance > 0
+                                  ? colorScheme.error
+                                  : colorScheme.primary,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: () => _showEditDialog(context, ref, account),
-                    ),
-                    IconButton(
-                      icon: Icon(
-                        Icons.delete_outline,
-                        color: colorScheme.error,
+                        ],
                       ),
-                      onPressed: account.isDefault
-                          ? null
-                          : () => _confirmDelete(context, ref, item, accounts),
-                    ),
-                  ],
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => _showEditDialog(context, ref, account),
+                      ),
+                      PopupMenuButton<String>(
+                        tooltip: 'More',
+                        onSelected: (value) {
+                          if (value == 'adjust') {
+                            _showAdjustDialog(context, ref, item);
+                          } else {
+                            _toggleArchive(context, ref, account);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'adjust',
+                            child: Text('Adjust balance'),
+                          ),
+                          PopupMenuItem(
+                            value: 'archive',
+                            child: Text(
+                              account.isArchived ? 'Restore' : 'Archive',
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          Icons.delete_outline,
+                          color: colorScheme.error,
+                        ),
+                        onPressed: account.isDefault
+                            ? null
+                            : () =>
+                                  _confirmDelete(context, ref, item, accounts),
+                      ),
+                    ],
+                  ),
                 ),
               );
             },

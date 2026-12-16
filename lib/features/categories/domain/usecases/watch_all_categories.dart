@@ -6,7 +6,7 @@ class WatchAllCategories {
 
   WatchAllCategories(this.repository);
 
-  Stream<List<Category>> call() {
-    return repository.watchAllCategories();
+  Stream<List<Category>> call({bool includeArchived = false}) {
+    return repository.watchAllCategories(includeArchived: includeArchived);
   }
 }

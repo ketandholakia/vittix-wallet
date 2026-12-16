@@ -140,7 +140,9 @@ class CsvTransactionImporter {
     };
     final seenFingerprints = <String>{};
 
-    final accounts = await accountRepository.watchAllAccounts().first;
+    final accounts = await accountRepository
+        .watchAllAccounts(includeArchived: true)
+        .first;
     final categories = await categoryRepository.watchAllCategories().first;
     final accountByName = {
       for (final account in accounts) _normalize(account.name): account,
@@ -300,7 +302,9 @@ class CsvTransactionImporter {
     final existingFingerprints = {
       for (final tx in existingTransactions) _fingerprintFromTransaction(tx),
     };
-    final accounts = await accountRepository.watchAllAccounts().first;
+    final accounts = await accountRepository
+        .watchAllAccounts(includeArchived: true)
+        .first;
     final categories = await categoryRepository.watchAllCategories().first;
     final accountByName = {
       for (final account in accounts) _normalize(account.name): account,
@@ -425,7 +429,9 @@ class CsvTransactionImporter {
       color: Colors.blueGrey,
     );
     await categoryRepository.addCategory(created);
-    final refreshed = await categoryRepository.watchAllCategories().first;
+    final refreshed = await categoryRepository
+        .watchAllCategories(includeArchived: true)
+        .first;
     Category? match;
     for (final category in refreshed) {
       if (_normalize(category.name) == key) {
@@ -456,7 +462,9 @@ class CsvTransactionImporter {
       color: Colors.blue,
     );
     await accountRepository.addAccount(created);
-    final refreshed = await accountRepository.watchAllAccounts().first;
+    final refreshed = await accountRepository
+        .watchAllAccounts(includeArchived: true)
+        .first;
     Account? match;
     for (final account in refreshed) {
       if (_normalize(account.name) == key) {

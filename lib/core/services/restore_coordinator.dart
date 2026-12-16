@@ -260,6 +260,7 @@ class RestoreCoordinator {
     var rollbackVerified = false;
     var format = RestoreFormat.plainSnapshot;
     File? candidate;
+    var ownsCandidate = false;
     File? materialized;
     File? staged;
     var liveClosed = false;
@@ -277,6 +278,21 @@ class RestoreCoordinator {
       }
       if (!await request.backupFile.exists()) {
         throw const BackupValidationException('Backup file not found.');
+      }
+      // Replacing an existing live database overwrites its rollback file.
+      // Reject aliases too, before validation, closing the live DB or staging.
+      // With no live database, startup recovery can safely copy this source.
+      final rollbackFile = File('${request.liveDbFile.path}.bak');
+      if (await request.liveDbFile.exists() &&
+          await rollbackFile.exists() &&
+          await FileSystemEntity.identical(
+            request.backupFile.path,
+            rollbackFile.path,
+          )) {
+        throw const BackupValidationException(
+          'The backup is the live database rollback file (.bak). '
+          'Copy it to another location before restoring.',
+        );
       }
       final destination = request.liveDbFile.parent;
       if (!await destination.exists()) {
@@ -371,6 +387,7 @@ class RestoreCoordinator {
       transition(RestoreStage.preparingCandidate);
       final base = p.basename(request.liveDbFile.path);
       if (v2Content != null) {
+        ownsCandidate = true;
         candidate = File(
           p.join(
             directoryOf(request.liveDbFile),
@@ -391,6 +408,7 @@ class RestoreCoordinator {
           materialized.path,
         );
         candidate = materialized;
+        ownsCandidate = true;
       } else {
         // Plain snapshot: the source file itself is the candidate and is
         // never modified; staging below copies it.
@@ -541,10 +559,12 @@ class RestoreCoordinator {
       }
 
       transition(RestoreStage.cleaningUp);
-      await _deleteQuietly(candidate);
+      if (ownsCandidate) {
+        await _deleteQuietly(candidate);
+        await _deleteQuietly(File('${candidate.path}.premigration.bak'));
+      }
       await _deleteQuietly(materialized);
       await _deleteQuietly(staged);
-      await _deleteQuietly(File('${candidate.path}.premigration.bak'));
       // The `.bak` of the replaced database is intentionally kept as the
       // last-known-good copy (established recovery policy).
 
@@ -560,7 +580,7 @@ class RestoreCoordinator {
       // Live-database replacement failures roll back before rethrowing when
       // the replacement already happened; the rethrow preserves the original
       // typed exception for the caller.
-      await _deleteQuietly(candidate);
+      if (ownsCandidate) await _deleteQuietly(candidate);
       await _deleteQuietly(materialized);
       await _deleteQuietly(staged);
       rethrow;

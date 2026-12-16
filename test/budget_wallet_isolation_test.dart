@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide Budget, Category;
@@ -50,7 +51,11 @@ void main() {
 
   group('P0-1 Budget Wallet Isolation Tests', () {
     test('Test 1 — Budget belongs to wallet', () async {
-      final repoA = BudgetRepositoryImpl(database.budgetDao, walletIdA);
+      final repoA = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
 
       final budgetA = Budget(
         id: 0,
@@ -68,8 +73,16 @@ void main() {
     });
 
     test('Test 2 — Wallet isolation', () async {
-      final repoA = BudgetRepositoryImpl(database.budgetDao, walletIdA);
-      final repoB = BudgetRepositoryImpl(database.budgetDao, walletIdB);
+      final repoA = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
+      final repoB = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdB,
+        await ownerFixtureDao(database, walletIdB),
+      );
 
       await repoA.addBudget(
         Budget(
@@ -102,8 +115,16 @@ void main() {
     });
 
     test('Test 3 — Cross-wallet budget cannot be updated', () async {
-      final repoA = BudgetRepositoryImpl(database.budgetDao, walletIdA);
-      final repoB = BudgetRepositoryImpl(database.budgetDao, walletIdB);
+      final repoA = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
+      final repoB = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdB,
+        await ownerFixtureDao(database, walletIdB),
+      );
 
       // Create budget in Wallet B
       await repoB.addBudget(
@@ -136,8 +157,16 @@ void main() {
     });
 
     test('Test 4 — Cross-wallet budget cannot be deleted', () async {
-      final repoA = BudgetRepositoryImpl(database.budgetDao, walletIdA);
-      final repoB = BudgetRepositoryImpl(database.budgetDao, walletIdB);
+      final repoA = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
+      final repoB = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdB,
+        await ownerFixtureDao(database, walletIdB),
+      );
 
       // Create budget in Wallet B
       await repoB.addBudget(
@@ -162,8 +191,16 @@ void main() {
     });
 
     test('Test 5 — Wallet switching isolation', () async {
-      final repoA = BudgetRepositoryImpl(database.budgetDao, walletIdA);
-      final repoB = BudgetRepositoryImpl(database.budgetDao, walletIdB);
+      final repoA = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
+      final repoB = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdB,
+        await ownerFixtureDao(database, walletIdB),
+      );
 
       await repoA.addBudget(
         Budget(
@@ -197,8 +234,16 @@ void main() {
     });
 
     test('Test 6 — Multiple budgets within one wallet', () async {
-      final repoA = BudgetRepositoryImpl(database.budgetDao, walletIdA);
-      final repoB = BudgetRepositoryImpl(database.budgetDao, walletIdB);
+      final repoA = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
+      final repoB = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdB,
+        await ownerFixtureDao(database, walletIdB),
+      );
 
       await repoA.addBudget(
         Budget(
@@ -256,7 +301,11 @@ void main() {
     );
 
     test('Test 8 — Foreign-key behavior (Cascade delete)', () async {
-      final repoA = BudgetRepositoryImpl(database.budgetDao, walletIdA);
+      final repoA = BudgetRepositoryImpl(
+        database.budgetDao,
+        walletIdA,
+        await ownerFixtureDao(database, walletIdA),
+      );
       await repoA.addBudget(
         Budget(
           id: 0,
@@ -272,7 +321,7 @@ void main() {
       );
 
       // Delete Wallet A
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       // Verify budget is cleaned up
       expect(

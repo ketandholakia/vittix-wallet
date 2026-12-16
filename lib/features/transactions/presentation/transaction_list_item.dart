@@ -4,6 +4,7 @@ import 'package:vittix_wallet/features/transactions/presentation/add_transaction
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
+import 'package:vittix_wallet/features/transactions/domain/payment_method.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -12,7 +13,21 @@ import 'package:material_symbols_icons/symbols.dart';
 class TransactionListItem extends ConsumerWidget {
   final Transaction transaction;
 
-  const TransactionListItem({super.key, required this.transaction});
+  /// True while the list is in multi-select mode: taps toggle selection and
+  /// the per-row delete button is hidden.
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onToggleSelected;
+
+  const TransactionListItem({
+    super.key,
+    required this.transaction,
+    this.selectionMode = false,
+    this.selected = false,
+    this.onLongPress,
+    this.onToggleSelected,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,16 +40,23 @@ class TransactionListItem extends ConsumerWidget {
         transaction.note != null && transaction.note!.startsWith('[Transfer]');
 
     return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: isTransfer
-            ? Colors.grey.withValues(alpha: 0.2)
-            : transaction.category.color.withValues(alpha: 0.2),
-        child: Icon(
-          isTransfer ? Symbols.swap_horiz : transaction.category.icon,
-          color: isTransfer ? Colors.grey : transaction.category.color,
-          size: 20,
-        ),
-      ),
+      selected: selected,
+      onLongPress: onLongPress,
+      leading: selectionMode
+          ? Checkbox(
+              value: selected,
+              onChanged: isTransfer ? null : (_) => onToggleSelected?.call(),
+            )
+          : CircleAvatar(
+              backgroundColor: isTransfer
+                  ? Colors.grey.withValues(alpha: 0.2)
+                  : transaction.category.color.withValues(alpha: 0.2),
+              child: Icon(
+                isTransfer ? Symbols.swap_horiz : transaction.category.icon,
+                color: isTransfer ? Colors.grey : transaction.category.color,
+                size: 20,
+              ),
+            ),
       title: Text(isTransfer ? transaction.note! : transaction.category.name),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -42,7 +64,7 @@ class TransactionListItem extends ConsumerWidget {
           Text(
             isTransfer
                 ? '${transaction.account.name} · ${DateFormat.yMMMd().format(transaction.date)}'
-                : '${transaction.account.name} · ${DateFormat.yMMMd().format(transaction.date)}${transaction.note != null ? ' · ${transaction.note}' : ''}',
+                : '${transaction.account.name} · ${DateFormat.yMMMd().format(transaction.date)}${transaction.paymentMethod != null ? ' · ${transaction.paymentMethod!.label}' : ''}${transaction.note != null ? ' · ${transaction.note}' : ''}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -86,44 +108,47 @@ class TransactionListItem extends ConsumerWidget {
             '$amountPrefix${currencyFormat.format(transaction.amount)}',
             style: TextStyle(color: amountColor, fontWeight: FontWeight.bold),
           ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () async {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Delete Transaction'),
-                  content: const Text(
-                    'Are you sure you want to delete this transaction?',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(false),
-                      child: const Text('Cancel'),
+          if (!selectionMode)
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Delete Transaction'),
+                    content: const Text(
+                      'Are you sure you want to delete this transaction?',
                     ),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(true),
-                      child: Text(
-                        'Delete',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        child: const Text('Cancel'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(true),
+                        child: Text(
+                          'Delete',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              );
+                    ],
+                  ),
+                );
 
-              if (confirmed == true) {
-                await ref
-                    .read(deleteTransactionUseCaseProvider)
-                    .call(transaction.id);
-              }
-            },
-          ),
+                if (confirmed == true) {
+                  await ref
+                      .read(deleteTransactionUseCaseProvider)
+                      .call(transaction.id);
+                }
+              },
+            ),
         ],
       ),
-      onTap: isTransfer
+      onTap: selectionMode
+          ? (isTransfer ? null : onToggleSelected)
+          : isTransfer
           ? () {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(

@@ -1,3 +1,4 @@
+import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 import 'dart:io';
 
 import 'package:vittix_wallet/features/accounts/presentation/account_screen.dart';
@@ -927,9 +928,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 if (confirmed == true) {
                   try {
                     final walletId = ref.read(currentWalletIdProvider);
-                    final db = ref.read(databaseProvider);
-
-                    await db.walletDao.deleteWallet(walletId);
+                    await ref
+                        .read(activeWalletDaoProvider)
+                        .deleteWallet(walletId);
                     await ref
                         .read(currentWalletIdProvider.notifier)
                         .revalidate();

@@ -53,7 +53,7 @@ class GoalRepositoryImpl implements GoalRepository {
     Insertable<WalletGoal> goal, {
     int? actorAccountId,
   }) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_goalDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageGoals(r),
       actorAccountId: actorAccountId,
@@ -67,7 +67,7 @@ class GoalRepositoryImpl implements GoalRepository {
     Insertable<WalletGoal> goal, {
     int? actorAccountId,
   }) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_goalDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageGoals(r),
       actorAccountId: actorAccountId,
@@ -78,7 +78,7 @@ class GoalRepositoryImpl implements GoalRepository {
 
   @override
   Future<int> deleteGoal(int id, {int? actorAccountId}) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_goalDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageGoals(r),
       actorAccountId: actorAccountId,
@@ -107,7 +107,7 @@ class GoalRepositoryImpl implements GoalRepository {
     Insertable<WalletGoalContribution> contribution, {
     int? actorAccountId,
   }) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_goalDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canContributeToGoals(r),
       actorAccountId: actorAccountId,
@@ -118,7 +118,7 @@ class GoalRepositoryImpl implements GoalRepository {
 
   @override
   Future<int> deleteContribution(int id, {int? actorAccountId}) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_goalDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canContributeToGoals(r),
       actorAccountId: actorAccountId,
@@ -142,7 +142,7 @@ class GoalRepositoryImpl implements GoalRepository {
     Insertable<WalletGoalSchedule> schedule, {
     int? actorAccountId,
   }) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_goalDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageGoals(r),
       actorAccountId: actorAccountId,
@@ -153,7 +153,7 @@ class GoalRepositoryImpl implements GoalRepository {
 
   @override
   Future<int> deleteSchedule(int id, {int? actorAccountId}) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_goalDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageGoals(r),
       actorAccountId: actorAccountId,

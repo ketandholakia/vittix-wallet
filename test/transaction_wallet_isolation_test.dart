@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide
@@ -109,6 +110,7 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
 
       final txA = Transaction(
@@ -133,10 +135,12 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       final repoB = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdB,
+        await ownerFixtureDao(database, walletIdB),
       );
 
       await repoA.addTransaction(
@@ -179,10 +183,12 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       final repoB = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdB,
+        await ownerFixtureDao(database, walletIdB),
       );
 
       await repoA.addTransaction(
@@ -225,10 +231,12 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       final repoB = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdB,
+        await ownerFixtureDao(database, walletIdB),
       );
       final now = DateTime.now();
 
@@ -285,10 +293,12 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       final repoB = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdB,
+        await ownerFixtureDao(database, walletIdB),
       );
       final now = DateTime.now();
 
@@ -332,10 +342,12 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       final repoB = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdB,
+        await ownerFixtureDao(database, walletIdB),
       );
       final now = DateTime.now();
 
@@ -379,10 +391,12 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       final repoB = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdB,
+        await ownerFixtureDao(database, walletIdB),
       );
       final now = DateTime.now();
 
@@ -424,10 +438,12 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       final repoB = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdB,
+        await ownerFixtureDao(database, walletIdB),
       );
       final now = DateTime.now();
 
@@ -459,10 +475,12 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       final repoB = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdB,
+        await ownerFixtureDao(database, walletIdB),
       );
       final now = DateTime.now();
 
@@ -496,10 +514,12 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       final repoB = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdB,
+        await ownerFixtureDao(database, walletIdB),
       );
       final now = DateTime.now();
 
@@ -585,10 +605,12 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       final repoB = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdB,
+        await ownerFixtureDao(database, walletIdB),
       );
       final now = DateTime.now();
 
@@ -649,6 +671,7 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
       await repoA.addTransaction(
         Transaction(
@@ -674,6 +697,7 @@ void main() {
       final repoA = TransactionRepositoryImpl(
         database.transactionDao,
         walletIdA,
+        await ownerFixtureDao(database, walletIdA),
       );
 
       await repoA.addTransaction(

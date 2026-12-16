@@ -50,12 +50,13 @@ class AllowanceRepositoryImpl implements AllowanceRepository {
     Insertable<WalletAllowance> allowance, {
     int? actorAccountId,
   }) async {
-    await _walletDao?.checkPermission(
-      walletId: walletId,
-      permissionCheck: (s, r) => s.canManageAllowances(r),
-      actorAccountId: actorAccountId,
-      actionName: 'manage allowances',
-    );
+    await (_walletDao ?? WalletDao(_allowanceDao.attachedDatabase))
+        .checkPermission(
+          walletId: walletId,
+          permissionCheck: (s, r) => s.canManageAllowances(r),
+          actorAccountId: actorAccountId,
+          actionName: 'manage allowances',
+        );
     return _allowanceDao.insertAllowance(allowance, walletId);
   }
 
@@ -64,23 +65,25 @@ class AllowanceRepositoryImpl implements AllowanceRepository {
     Insertable<WalletAllowance> allowance, {
     int? actorAccountId,
   }) async {
-    await _walletDao?.checkPermission(
-      walletId: walletId,
-      permissionCheck: (s, r) => s.canManageAllowances(r),
-      actorAccountId: actorAccountId,
-      actionName: 'manage allowances',
-    );
+    await (_walletDao ?? WalletDao(_allowanceDao.attachedDatabase))
+        .checkPermission(
+          walletId: walletId,
+          permissionCheck: (s, r) => s.canManageAllowances(r),
+          actorAccountId: actorAccountId,
+          actionName: 'manage allowances',
+        );
     return _allowanceDao.updateAllowance(allowance, walletId);
   }
 
   @override
   Future<int> deleteAllowance(int id, {int? actorAccountId}) async {
-    await _walletDao?.checkPermission(
-      walletId: walletId,
-      permissionCheck: (s, r) => s.canManageAllowances(r),
-      actorAccountId: actorAccountId,
-      actionName: 'manage allowances',
-    );
+    await (_walletDao ?? WalletDao(_allowanceDao.attachedDatabase))
+        .checkPermission(
+          walletId: walletId,
+          permissionCheck: (s, r) => s.canManageAllowances(r),
+          actorAccountId: actorAccountId,
+          actionName: 'manage allowances',
+        );
     return _allowanceDao.deleteAllowance(id, walletId);
   }
 
@@ -99,24 +102,26 @@ class AllowanceRepositoryImpl implements AllowanceRepository {
     Insertable<WalletAllowancePayment> payment, {
     int? actorAccountId,
   }) async {
-    await _walletDao?.checkPermission(
-      walletId: walletId,
-      permissionCheck: (s, r) =>
-          s.canViewOwnAllowance(r) || s.canManageAllowances(r),
-      actorAccountId: actorAccountId,
-      actionName: 'record allowance payments',
-    );
+    await (_walletDao ?? WalletDao(_allowanceDao.attachedDatabase))
+        .checkPermission(
+          walletId: walletId,
+          permissionCheck: (s, r) =>
+              s.canViewOwnAllowance(r) || s.canManageAllowances(r),
+          actorAccountId: actorAccountId,
+          actionName: 'record allowance payments',
+        );
     return _allowanceDao.insertPayment(payment, walletId);
   }
 
   @override
   Future<int> deletePayment(int id, {int? actorAccountId}) async {
-    await _walletDao?.checkPermission(
-      walletId: walletId,
-      permissionCheck: (s, r) => s.canManageAllowances(r),
-      actorAccountId: actorAccountId,
-      actionName: 'manage allowance payments',
-    );
+    await (_walletDao ?? WalletDao(_allowanceDao.attachedDatabase))
+        .checkPermission(
+          walletId: walletId,
+          permissionCheck: (s, r) => s.canManageAllowances(r),
+          actorAccountId: actorAccountId,
+          actionName: 'manage allowance payments',
+        );
     return _allowanceDao.deletePayment(id, walletId);
   }
 }

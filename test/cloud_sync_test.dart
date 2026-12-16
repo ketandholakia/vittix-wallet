@@ -1,3 +1,4 @@
+import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -246,9 +247,18 @@ void main() {
             ),
           );
 
+      final selectedMember = (await db.walletDao.getMembersForWallet(
+        walletId,
+      )).single;
       container = ProviderContainer(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          activeActorProvider.overrideWith(
+            (ref) => Stream.value(selectedMember),
+          ),
+        ],
       );
+      await container.read(activeActorProvider.future);
     });
 
     tearDown(() async {

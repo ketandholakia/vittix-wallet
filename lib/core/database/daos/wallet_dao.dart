@@ -16,11 +16,148 @@ part of '../app_database.dart';
 class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
   WalletDao(super.db);
 
+  WalletDao.forActor(super.db, this._actorWalletId, this._actor);
+
+  int? _actorWalletId;
+  WalletMember? _actor;
+
+  /// Resolves local data for reading/identity setup, without granting writes.
+  /// A memberless wallet must remain reachable instead of losing its context.
+  Future<int?> resolveLocalWalletId(int? preferredId) async {
+    if (preferredId != null) {
+      final preferred = await (select(
+        wallets,
+      )..where((w) => w.id.equals(preferredId))).getSingleOrNull();
+      if (preferred != null) return preferred.id;
+    }
+    final first =
+        await (select(wallets)
+              ..orderBy([(w) => OrderingTerm.asc(w.id)])
+              ..limit(1))
+            .getSingleOrNull();
+    return first?.id;
+  }
+
+  /// Explicit local setup for an existing wallet with NO membership history.
+  /// The caller obtains local confirmation; this transaction rechecks the
+  /// boundary and never changes ownership of existing financial rows.
+  Future<WalletMember> initializeLocalOwner({
+    required int walletId,
+    required String ownerName,
+  }) => transaction(() async {
+    if (ownerName.trim().isEmpty) {
+      throw ArgumentError('An owner name is required.');
+    }
+    final wallet = await (select(
+      wallets,
+    )..where((w) => w.id.equals(walletId))).getSingleOrNull();
+    final history =
+        await (select(walletMembers)
+              ..where((m) => m.walletId.equals(walletId))
+              ..limit(1))
+            .get();
+    if (wallet == null || history.isNotEmpty) {
+      throw const WalletPermissionDeniedException(
+        'Owner setup requires an existing wallet with no membership history.',
+      );
+    }
+    final userId = await into(
+      attachedDatabase.users,
+    ).insert(UsersCompanion.insert(displayName: ownerName.trim()));
+    final account =
+        await (select(attachedDatabase.accounts)
+              ..where((a) => a.walletId.equals(walletId))
+              ..orderBy([(a) => OrderingTerm.asc(a.id)])
+              ..limit(1))
+            .getSingleOrNull();
+    final accountId =
+        account?.id ??
+        await into(attachedDatabase.accounts).insert(
+          AccountsCompanion.insert(
+            walletId: Value(walletId),
+            name: 'Cash',
+            type: AccountType.cash,
+            icon: 0,
+            color: 'FF4CAF50',
+          ),
+        );
+    final memberId = await into(walletMembers).insert(
+      WalletMembersCompanion.insert(
+        walletId: walletId,
+        accountId: accountId,
+        userId: Value(userId),
+        role: WalletRole.owner,
+      ),
+    );
+    final member = await (select(
+      walletMembers,
+    )..where((m) => m.id.equals(memberId))).getSingle();
+    await WalletDao.forActor(attachedDatabase, walletId, member).insertActivity(
+      WalletActivitiesCompanion.insert(
+        walletId: walletId,
+        action: 'LOCAL_OWNER_INITIALIZED',
+        entityType: 'wallet',
+        entityId: walletId,
+        source: 'user',
+      ),
+      walletId,
+    );
+    return member;
+  });
+
+  /// Narrow bootstrap: creates a NEW wallet with its initial local identity.
+  /// Cannot claim an existing wallet or bypass permissions on existing data.
+  Future<WalletMember> createLocalWallet({
+    required String name,
+    required String ownerName,
+    String type = 'personal',
+  }) => transaction(() async {
+    if (name.trim().isEmpty || ownerName.trim().isEmpty) {
+      throw ArgumentError('Wallet and owner names are required.');
+    }
+    final userId = await into(
+      attachedDatabase.users,
+    ).insert(UsersCompanion.insert(displayName: ownerName.trim()));
+    final walletId = await into(
+      wallets,
+    ).insert(WalletsCompanion.insert(name: name.trim(), type: Value(type)));
+    final accountId = await into(attachedDatabase.accounts).insert(
+      AccountsCompanion.insert(
+        walletId: Value(walletId),
+        name: 'Cash',
+        type: AccountType.cash,
+        icon: 0,
+        color: 'FF4CAF50',
+      ),
+    );
+    final memberId = await into(walletMembers).insert(
+      WalletMembersCompanion.insert(
+        walletId: walletId,
+        accountId: accountId,
+        userId: Value(userId),
+        role: WalletRole.owner,
+      ),
+    );
+    await logWalletCreated(
+      walletId: walletId,
+      walletType: type,
+      actorAccountId: accountId,
+    );
+    return (select(
+      walletMembers,
+    )..where((m) => m.id.equals(memberId))).getSingle();
+  });
+
   Future<WalletRole?> getRoleInWallet(
     int walletId, {
     int? actorAccountId,
     int? actorUserId,
   }) async {
+    if (_actorWalletId != null) {
+      if (_actorWalletId != walletId) return null;
+      actorAccountId = _actor?.accountId;
+      actorUserId = _actor?.userId;
+    }
     if (actorAccountId == null && actorUserId == null) return null;
     final query = select(walletMembers)
       ..where(
@@ -34,6 +171,9 @@ class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
                 ? m.userId.equals(actorUserId)
                 : m.accountId.equals(actorAccountId!)),
       );
+    if (_actorWalletId != null && _actor != null) {
+      query.where((m) => m.id.equals(_actor!.id));
+    }
     final list = await query.get();
     return list.isEmpty ? null : list.first.role;
   }
@@ -46,7 +186,14 @@ class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
     int? actorUserId,
     String actionName = 'this operation',
   }) async {
-    if (actorAccountId == null && actorUserId == null) return;
+    if ((_actorWalletId != null && _actor == null) ||
+        (_actorWalletId == null &&
+            actorAccountId == null &&
+            actorUserId == null)) {
+      throw const WalletPermissionDeniedException(
+        'Select an active wallet identity to make changes.',
+      );
+    }
     final role = await getRoleInWallet(
       walletId,
       actorAccountId: actorAccountId,
@@ -182,9 +329,16 @@ class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
     }
     final wid = memberWalletId;
     final aid = memberAccountId;
+    await checkPermission(
+      walletId: wid,
+      actorAccountId: actorAccountId,
+      actorUserId: actorUserId,
+      permissionCheck: (s, r) => s.canManageMembers(r),
+      actionName: 'add members',
+    );
     return transaction(() async {
       final id = await into(walletMembers).insert(member);
-      await insertActivity(
+      await _writeAuthorizedActivity(
         WalletActivitiesCompanion.insert(
           walletId: wid,
           action: 'MEMBER_ADDED',
@@ -281,7 +435,7 @@ class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
               : existing.role;
         }
         if (newRole != null && newRole != existing.role) {
-          await insertActivity(
+          await _writeAuthorizedActivity(
             WalletActivitiesCompanion.insert(
               walletId: existing.walletId,
               action: 'MEMBER_ROLE_CHANGED',
@@ -342,7 +496,7 @@ class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
           .write(const WalletMembersCompanion(isActive: Value(false)));
 
       // Audit deactivation atomically (actor = acting admin, entity = affected member).
-      await insertActivity(
+      await _writeAuthorizedActivity(
         WalletActivitiesCompanion.insert(
           walletId: walletId,
           action: 'MEMBER_DEACTIVATED',
@@ -386,7 +540,7 @@ class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
       }
 
       // Audit removal BEFORE the row becomes inaccessible, inside the same transaction.
-      await insertActivity(
+      await _writeAuthorizedActivity(
         WalletActivitiesCompanion.insert(
           walletId: existing.walletId,
           action: 'MEMBER_REMOVED',
@@ -470,12 +624,37 @@ class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
       actorUserId: actorUserId,
       actionName: 'create activity',
     );
+    return _writeAuthorizedActivity(
+      activity,
+      walletId,
+      actorAccountId: actorAccountId,
+      actorUserId: actorUserId,
+    );
+  }
+
+  // Only called after the enclosing mutation has authorized its actor. This
+  // permits an owner's own demotion/removal to retain its atomic audit event.
+  Future<int> _writeAuthorizedActivity(
+    WalletActivitiesCompanion activity,
+    int walletId, {
+    int? actorAccountId,
+    int? actorUserId,
+  }) async {
     // A7 step 3 slice 2: record whoever acted. The helper previously used the
     // actor only for the permission check and never stamped it on the row, so
     // audit events did not say who did anything. Prefer the real user identity,
     // falling back to the legacy account actor.
+    if (_actorWalletId != null && activity.source.value == 'user') {
+      actorAccountId = _actor?.accountId;
+      actorUserId = _actor?.userId;
+    }
     var row = activity;
-    if (actorUserId != null) {
+    if (activity.source.value != 'user') {
+      row = row.copyWith(
+        actorAccountId: const Value(null),
+        actorUserId: const Value(null),
+      );
+    } else if (actorUserId != null) {
       row = row.copyWith(actorUserId: Value(actorUserId));
     } else if (actorAccountId != null) {
       row = row.copyWith(actorAccountId: Value(actorAccountId));
@@ -707,6 +886,7 @@ class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
         'wallet_notifications',
         'wallet_notification_preferences',
         'wallet_bills',
+        'transaction_templates',
         'budgets',
         'wallet_goal_contributions',
         'wallet_goals',
@@ -1367,8 +1547,11 @@ class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
 
     final query = update(peerDebts)
       ..where((pd) => pd.id.equals(id!) & pd.walletId.equals(walletId));
+    final Insertable<PeerDebtDb> scoped = companion is PeerDebtDb
+        ? companion.copyWith(walletId: walletId)
+        : (companion as PeerDebtsCompanion).copyWith(walletId: Value(walletId));
     return transaction(() async {
-      final count = await query.write(companion);
+      final count = await query.write(scoped);
       if (count > 0) {
         await insertActivity(
           WalletActivitiesCompanion.insert(

@@ -3,6 +3,7 @@ import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/core/domain/payee.dart';
 import 'package:vittix_wallet/core/domain/tag.dart';
 import 'package:vittix_wallet/core/domain/attachment.dart';
+import 'package:vittix_wallet/features/transactions/domain/payment_method.dart';
 
 enum TransactionType { income, expense }
 
@@ -17,6 +18,10 @@ class Transaction {
   final Payee? payee;
   final List<Tag> tags;
   final List<Attachment> attachments;
+  final PaymentMethod? paymentMethod;
+
+  /// Id of the transaction this one refunds, if it is a refund.
+  final int? refundOfId;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -31,6 +36,8 @@ class Transaction {
     this.payee,
     this.tags = const [],
     this.attachments = const [],
+    this.paymentMethod,
+    this.refundOfId,
     required this.createdAt,
     required this.updatedAt,
   });

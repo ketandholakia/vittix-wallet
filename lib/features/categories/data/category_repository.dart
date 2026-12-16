@@ -1,7 +1,12 @@
 import 'package:vittix_wallet/domain/entities/category.dart';
 
 abstract class CategoryRepository {
-  Stream<List<Category>> watchAllCategories();
+  /// Active categories only unless [includeArchived] is true.
+  Stream<List<Category>> watchAllCategories({bool includeArchived = false});
+
+  /// Archives or restores [id] and all of its subcategories. Existing
+  /// transactions keep their category; archived ones are hidden from pickers.
+  Future<void> setCategoryArchived(int id, bool archived);
   Future<void> addCategory(Category category);
   Future<void> updateCategory(Category category);
   Future<void> deleteCategory(int id);

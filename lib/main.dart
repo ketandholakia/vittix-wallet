@@ -1,8 +1,10 @@
+import 'package:vittix_wallet/features/users/presentation/active_actor_prompt.dart';
 import 'package:vittix_wallet/core/database/sqlcipher_loader.dart';
 import 'package:vittix_wallet/features/security/presentation/app_lock_wrapper.dart';
 import 'package:vittix_wallet/core/domain/brand_assets.dart';
 import 'package:vittix_wallet/core/theme/app_theme.dart';
 import 'package:vittix_wallet/core/presentation/main_screen.dart';
+import 'package:vittix_wallet/core/presentation/wallet_startup_gate.dart';
 import 'package:vittix_wallet/features/notifications/data/notification_provider.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:vittix_wallet/core/providers/database_provider.dart';
@@ -42,45 +44,20 @@ class MyApp extends ConsumerStatefulWidget {
 }
 
 class _MyAppState extends ConsumerState<MyApp> {
-  bool _startupComplete = false;
-
   @override
   void initState() {
     super.initState();
     if (kDebugMode) {
       debugPrint('MyApp initState at ${DateTime.now().toIso8601String()}');
     }
-    // No fixed delay: wait for the first rendered frame, then for the database
-    // to be genuinely ready (open + migrated).
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _onFirstFrame();
-    });
   }
 
-  Future<void> _onFirstFrame() async {
-    final ready = await _waitForDatabaseReady();
-    if (!mounted) return;
-    setState(() => _startupComplete = true);
-    if (ready) {
-      // Runs after the UI is interactive; each job has its own gate and error
-      // handling, so one failure cannot skip the others.
-      await _runStartupWork();
-    }
-  }
-
-  /// Opens the database (running migrations) and verifies it responds.
-  ///
-  /// Returns false when the database could not be opened; the UI shows the
-  /// recovery screen in that case and background work must not run.
-  Future<bool> _waitForDatabaseReady() async {
-    try {
-      await ref.read(databaseOpenPlanProvider.future);
-      await ref.read(databaseProvider).customSelect('SELECT 1').get();
-      return true;
-    } on Object catch (error, stackTrace) {
-      AppLogger.error('Database is not ready at startup', error, stackTrace);
-      return false;
-    }
+  /// Errors propagate to the retry gate; background work cannot run on failure.
+  Future<void> _waitForDatabaseReady() async {
+    await ref.read(databaseOpenPlanProvider.future);
+    await ref.read(databaseProvider).customSelect('SELECT 1').get();
+    await ref.read(sharedPreferencesProvider.future);
+    await ref.read(currentWalletIdProvider.notifier).revalidate();
   }
 
   Future<void> _runStartupWork() async {
@@ -171,9 +148,14 @@ class _MyAppState extends ConsumerState<MyApp> {
       home: openPlan.when(
         loading: () => const _BrandSplashScreen(),
         error: (error, stackTrace) => DatabaseRecoveryScreen(error: error),
-        data: (_) => _startupComplete
-            ? const AppLockWrapper(child: MainScreen())
-            : const _BrandSplashScreen(),
+        data: (_) => WalletStartupGate(
+          initialize: _waitForDatabaseReady,
+          onReady: _runStartupWork,
+          loading: const _BrandSplashScreen(),
+          child: const AppLockWrapper(
+            child: ActiveActorPrompt(child: MainScreen()),
+          ),
+        ),
       ),
     );
   }

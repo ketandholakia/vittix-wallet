@@ -42,7 +42,7 @@ class BillRepositoryImpl implements BillRepository {
     Insertable<WalletBill> bill, {
     int? actorAccountId,
   }) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_billDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageBillsAndSchedules(r),
       actorAccountId: actorAccountId,
@@ -56,7 +56,7 @@ class BillRepositoryImpl implements BillRepository {
     Insertable<WalletBill> bill, {
     int? actorAccountId,
   }) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_billDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageBillsAndSchedules(r),
       actorAccountId: actorAccountId,
@@ -67,7 +67,7 @@ class BillRepositoryImpl implements BillRepository {
 
   @override
   Future<int> deleteBill(int id, {int? actorAccountId}) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_billDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageBillsAndSchedules(r),
       actorAccountId: actorAccountId,
@@ -78,7 +78,7 @@ class BillRepositoryImpl implements BillRepository {
 
   @override
   Future<bool> markBillPaid(int id, {int? actorAccountId}) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_billDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canMarkBillsPaid(r),
       actorAccountId: actorAccountId,
@@ -93,7 +93,7 @@ class BillRepositoryImpl implements BillRepository {
     WalletBillStatus status, {
     int? actorAccountId,
   }) async {
-    await _walletDao?.checkPermission(
+    await (_walletDao ?? WalletDao(_billDao.attachedDatabase)).checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canMarkBillsPaid(r),
       actorAccountId: actorAccountId,

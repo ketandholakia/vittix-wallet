@@ -6,6 +6,7 @@ class Category {
   final IconData icon;
   final Color color;
   final bool isDefault;
+  final bool isArchived;
   final int? parentId;
 
   Category({
@@ -14,6 +15,7 @@ class Category {
     required this.icon,
     required this.color,
     this.isDefault = false,
+    this.isArchived = false,
     this.parentId,
   });
 

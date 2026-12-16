@@ -1,18 +1,49 @@
 part of '../app_database.dart';
 
 @DriftAccessor(
-  tables: [Categories, Accounts, Transactions, Budgets, RecurringTransactions],
+  tables: [
+    Categories,
+    Accounts,
+    Transactions,
+    Budgets,
+    RecurringTransactions,
+    TransactionTemplates,
+  ],
 )
 class AccountDao extends DatabaseAccessor<AppDatabase> with _$AccountDaoMixin {
   AccountDao(super.db);
 
-  Stream<List<Account>> watchAllAccounts([int? walletId]) {
-    if (walletId != null) {
-      return (select(
-        accounts,
-      )..where((a) => a.walletId.equals(walletId))).watch();
-    }
-    return select(accounts).watch();
+  Stream<List<Account>> watchAllAccounts([
+    int? walletId,
+    bool includeArchived = true,
+  ]) {
+    final query = select(accounts);
+    query.where((a) {
+      Expression<bool> predicate = const Constant(true);
+      if (walletId != null) predicate = predicate & a.walletId.equals(walletId);
+      if (!includeArchived) predicate = predicate & a.isArchived.equals(false);
+      return predicate;
+    });
+    return query.watch();
+  }
+
+  /// Archives or restores an account. History is untouched.
+  Future<bool> setArchived(int id, bool archived, [int? walletId]) async {
+    final rows =
+        await (update(accounts)..where(
+              (a) =>
+                  a.id.equals(id) &
+                  (walletId == null
+                      ? const Constant(true)
+                      : a.walletId.equals(walletId)),
+            ))
+            .write(
+              AccountsCompanion(
+                isArchived: Value(archived),
+                updatedAt: Value(DateTime.now()),
+              ),
+            );
+    return rows > 0;
   }
 
   Future<int> insertAccount(Insertable<Account> account, [int? walletId]) {
@@ -46,12 +77,18 @@ class AccountDao extends DatabaseAccessor<AppDatabase> with _$AccountDaoMixin {
   }
 
   Future<int> deleteAccount(int id, [int? walletId]) {
-    if (walletId != null) {
-      return (delete(
-        accounts,
-      )..where((a) => a.id.equals(id) & a.walletId.equals(walletId))).go();
-    }
-    return (delete(accounts)..where((a) => a.id.equals(id))).go();
+    return transaction(() async {
+      // Templates pointing at a deleted account would dangle.
+      await (delete(
+        transactionTemplates,
+      )..where((t) => t.accountId.equals(id))).go();
+      if (walletId != null) {
+        return (delete(
+          accounts,
+        )..where((a) => a.id.equals(id) & a.walletId.equals(walletId))).go();
+      }
+      return (delete(accounts)..where((a) => a.id.equals(id))).go();
+    });
   }
 
   Future<Account?> getAccountById(int id, [int? walletId]) {

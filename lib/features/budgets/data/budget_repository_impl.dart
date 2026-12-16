@@ -46,7 +46,7 @@ class BudgetRepositoryImpl implements BudgetRepository {
 
   @override
   Future<void> addBudget(Budget budget) async {
-    await _walletDao?.checkPermission(
+    await _auditDao.checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageBudgets(r),
       actorAccountId: actorAccountId,
@@ -69,7 +69,7 @@ class BudgetRepositoryImpl implements BudgetRepository {
 
   @override
   Future<void> deleteBudget(int id) async {
-    await _walletDao?.checkPermission(
+    await _auditDao.checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageBudgets(r),
       actorAccountId: actorAccountId,
@@ -91,7 +91,7 @@ class BudgetRepositoryImpl implements BudgetRepository {
 
   @override
   Future<void> updateBudget(Budget budget) async {
-    await _walletDao?.checkPermission(
+    await _auditDao.checkPermission(
       walletId: walletId,
       permissionCheck: (s, r) => s.canManageBudgets(r),
       actorAccountId: actorAccountId,

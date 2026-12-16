@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide
@@ -50,7 +51,8 @@ void main() {
     int? user,
     bool isActive = true,
   }) {
-    return db.walletDao.insertMember(
+    return seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: accountId,

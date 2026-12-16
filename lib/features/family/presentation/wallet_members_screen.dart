@@ -1,5 +1,5 @@
+import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 import 'package:vittix_wallet/core/database/app_database.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:vittix_wallet/features/family/domain/wallet_permissions.dart';
 import 'package:flutter/material.dart';
@@ -43,10 +43,9 @@ class WalletMembersScreen extends ConsumerWidget {
                                 final walletId = ref.read(
                                   currentWalletIdProvider,
                                 );
-                                final previousRole = member.role;
                                 try {
                                   await ref
-                                      .read(walletDaoProvider)
+                                      .read(activeWalletDaoProvider)
                                       .updateMember(
                                         WalletMembersCompanion(
                                           id: Value(member.id),
@@ -56,14 +55,6 @@ class WalletMembersScreen extends ConsumerWidget {
                                           joinedAt: Value(member.joinedAt),
                                           isActive: Value(member.isActive),
                                         ),
-                                      );
-                                  await ref
-                                      .read(walletDaoProvider)
-                                      .logRoleChanged(
-                                        walletId: walletId,
-                                        accountId: member.accountId,
-                                        oldRole: previousRole,
-                                        newRole: value,
                                       );
                                   ref.invalidate(currentWalletMembersProvider);
                                 } on LastOwnerException catch (e) {
@@ -96,17 +87,10 @@ class WalletMembersScreen extends ConsumerWidget {
                                 );
                                 try {
                                   await ref
-                                      .read(walletDaoProvider)
+                                      .read(activeWalletDaoProvider)
                                       .deactivateMember(
                                         walletId,
                                         member.accountId,
-                                      );
-                                  await ref
-                                      .read(walletDaoProvider)
-                                      .logMemberRemoved(
-                                        walletId: walletId,
-                                        accountId: member.accountId,
-                                        actorAccountId: null,
                                       );
                                   ref.invalidate(currentWalletMembersProvider);
                                 } on LastOwnerException catch (e) {

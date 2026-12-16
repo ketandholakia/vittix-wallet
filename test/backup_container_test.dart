@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vittix_wallet/core/database/app_database.dart'
+    show kCurrentSchemaVersion;
 import 'package:vittix_wallet/core/services/backup_container.dart';
 import 'package:vittix_wallet/core/services/backup_service.dart';
 
@@ -26,7 +28,7 @@ void main() {
     String payloadType = BackupManifest.payloadTypeSqlite,
     int payloadSize = 2048,
     String? payloadSha256,
-    int schemaVersion = 19,
+    int schemaVersion = kCurrentSchemaVersion,
     BackupKdfParameters kdfParameters = kdfLight,
   }) {
     return BackupManifest(
@@ -123,7 +125,7 @@ void main() {
       );
       expect(decoded.payload, equals(payload));
       expect(decoded.manifest.payloadType, BackupManifest.payloadTypeSqlite);
-      expect(decoded.manifest.databaseSchemaVersion, 19);
+      expect(decoded.manifest.databaseSchemaVersion, kCurrentSchemaVersion);
       expect(decoded.manifest.applicationVersion, '1.0.0+1');
       expect(decoded.manifest.payloadSize, payload.length);
       expect(decoded.manifest.payloadSha256, sha);
