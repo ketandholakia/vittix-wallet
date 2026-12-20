@@ -1,5 +1,129 @@
 # History
 
+## Correction pass (2026-12-08)
+
+Verified on 2026-12-08, Flutter 3.44.0 stable / Dart 3.12.0.
+
+```text
+dart format .
+Formatted 361 files (0 changed) in 4.35 seconds.
+
+flutter analyze --no-fatal-infos
+No issues found! (ran in 70.9s)
+
+flutter test
+01:40 +650: All tests passed!
+```
+
+All commands exit 0. Validation began with 4,370 MiB free RAM and no linker processes; a sample during the suite showed 2,541 MiB free and no linkers. Expected simulated failure/permission-denial and Drift/provider lifecycle diagnostics appeared in test output. No timeout increases. Logs: `%TEMP%/vittix-correction-format.log`, `%TEMP%/vittix-correction-analyze.log`, `%TEMP%/vittix-correction-test.log`.
+
+The user explicitly chose to keep the current local owner-claim design after reviewing its trust model. Anyone with access to the unlocked app may confirm a name and initialize an owner only when the wallet has zero membership history. No extra identity check is added; inactive history still blocks setup and remains read-only without an active member. This approval is current and does not retroactively approve the earlier implementation.
+
+Startup correction: explicit wallet revalidation now propagates failures. A startup gate hides wallet screens and blocks startup jobs until initialization succeeds; failure shows a generic error and Retry. Constructor-time background validation still logs failures without an unhandled future. A separate test selects an authorized owner, supplies another active member as sync actor, expects the exact mismatch error, and then proves the owner can sync normally. The focused startup/sync/recovery/validation command passed 48 tests (0:12). Three new startup cases verify explicit error propagation, visible retry with gated background work, and background failures leaving an initialized wallet visible. The owner mismatch test checks the exact mismatch error and proves ordinary owner sync succeeds. The first focused run was interrupted after a widget fixture stalled on an await; the test harness was corrected without changing timeouts. The final full suite passes 650 tests (1:40). No schema/default/migration change, code generation, native/F-04 edits or commits.
+
+Previous review verification is retained accurately: one run passed 646 tests (1:40; analyzer clean in 97.8s), while a retry passed 643 and failed 3 (3:30; analyzer clean in 24.0s). The retry began with 4,014 MiB free RAM and no linkers; unrelated linker jobs resumed and three crypto tests timed out at 30 seconds. A continuously quiet verification gate was not established. These are historical results, not verification of the new correction.
+
+## Earlier desktop gate (2026-12-08; not the current correction gate)
+
+Verified on 2026-12-08, Flutter 3.44.0 stable / Dart 3.12.0.
+
+```text
+dart format .
+Formatted 359 files (0 changed) in 2.69 seconds.
+
+flutter analyze --no-fatal-infos
+No issues found! (ran in 18.9s)
+
+flutter test
+01:34 +646: All tests passed!
+```
+
+All final commands exit 0. The first post-recovery analyzer reported two brace-style infos; braces were fixed before the final clean rerun. Full tests emitted expected permission-denial and Drift/provider lifecycle diagnostics. No timeouts were raised. Logs: `%TEMP%/vittix-review-final-format.log`, `%TEMP%/vittix-review-final-analyze.log`, `%TEMP%/vittix-review-final-test.log`. No schema/version/default/migration/generated-code changes, build_runner, commits or pushes. F-04 Kotlin/Gradle files and pubspec.lock match their pre-work hashes. Physical-device validation remains follow-up; local profiles are not remote authentication.
+
+## Remediation implementation and diagnostic record (2026-12-08)
+
+Recovery implementation preceded explicit design approval. The user later explicitly chose to keep the current local owner-claim design. That design keeps an existing wallet available for reading without a selected actor. Existing members require explicit profile selection; a wallet with zero membership rows offers confirmed in-place local owner setup. Setup rechecks all membership history inside a transaction, reuses a same-wallet account or creates a Cash bridge only if needed, and atomically records the new user/member/audit without reassigning financial data. Any inactive membership history blocks setup. Initial wallet state is 0, not an assumed wallet 1; startup and first sync await real wallet resolution. A focused run first exposed three cloud-sync failures from capturing state 0; resolution was added and a wallet-42 first-sync regression now passes. The recovery, cloud-sync, actor-provider and existing validation files then passed 44 tests (0:08), including 12 new recovery/startup tests. No schema/default/version/migration/generated-code change or build_runner. Physical-device behavior remains unverified.
+
+Before recovery changes, `dart format .` formatted 358 files (0 changed, 3.99s), analyzer reported no issues (326.8s), and the combined suite passed 634 tests (1:33). These are intermediate results; the final post-recovery gate is recorded above.
+
+F-01 follow-up: invitation create/revoke authorization and audit use the selected membership's bound DAO; token-authorized joining retains its separate existing DAO path. Sync rejects a supplied account that differs from the selected member and always authorizes through the bound DAO, including shared-account memberships. The active-actor, sync-RBAC, invitation-security and cloud-sync files pass 44 tests (0:13), with expected denial diagnostics and Drift debug warnings. The earlier prerelease message was not design approval; the user later explicitly chose to keep the current design. In-place owner setup, read-only memberless wallet selection and removal of the wallet-1 fallback are implemented; final combined validation passed (646 tests; analyzer clean).
+
+F-02 follow-up: WalletDao.updatePeerDebt now forces the authorized target wallet for both companion and full-row inputs. A regression calls this production API with a foreign wallet ID and proves both payload forms update the row without moving it. All 7 debt-repository tests pass (0:00 test runtime). Schema defaults, migrations and generated files are unchanged; final combined validation passed (646 tests; analyzer clean).
+
+Verified on 2026-12-08, Flutter 3.44.0 stable, Dart 3.12.0. Before code changes, isolated `--concurrency=1` runs passed 24 container, 29 restore and 12 PIN tests in the working tree. A detached 73c035d worktree passed 12 PIN tests but failed 2/24 container tests and 1/29 restore tests under host memory/CPU pressure; the restore failure included an Argon2 segment timeout and a Windows cleanup lock. Restart Manager identified the active test's SQLite holder as flutter_tester (PID 42104), with no remaining holders for the earlier failed-run files. PIN and crypto code/tests are unchanged from HEAD and PIN has no actor/provider dependency. No timeout or crypto change was made. The temporary baseline worktree was removed.
+
+F-03 follow-up: a source aliasing `<live>.bak` is rejected before validation, live-database closure or staging when the live database exists. When the live file is absent, startup recovery still copies and preserves the source. Three new regression cases pass; the full restore-coordinator file passes 19 tests (0:43). No schema/migration change. Recovery was implemented before explicit design approval, then explicitly retained by the user; final combined validation passed (646 tests; analyzer clean). Earlier approval and gate claims below are historical reports, not independently established current verification.
+
+## Historical remediation report (not independently reproduced)
+
+An earlier work log reported all findings complete and policies approved. Those approval/completion claims were not established by this review and are superseded by the current verification above. F-04/native validation is outside this change set. Architecture status: explicit wallet/actor user-mutation boundaries; narrow trusted startup recurrence; filtered and atomic native SMS staging; user-owned restore sources preserved. Drift schema/version/defaults and generated code are unchanged. Existing wrongly scoped historical rows are not automatically reassigned.
+
+Previously recorded output follows for historical context only. Its counts, timings and native results were not reproduced by this review; it is not the current verification gate:
+
+```text
+dart format .
+Formatted 358 files (1 changed) in 2.61 seconds.
+
+flutter analyze --no-fatal-infos
+No issues found! (ran in 4.6s)
+
+flutter test
+01:25 +626: All tests passed!
+
+android/gradlew.bat :app:testDebugUnitTest --tests com.vittix.wallet.SmsCaptureTest --no-configuration-cache --console=plain
+BUILD SUCCESSFUL in 2m 8s
+273 actionable tasks: 9 executed, 264 up-to-date
+JUnit XML: tests=10 failures=0 errors=0 skipped=0 time=47.055
+```
+
+The earlier report states its native command used the installed Android Studio JBR; that run and environment were not reverified here. Tests are Robolectric on simulated API 28; no physical-device SMS/PDU delivery, platform-channel UI integration, real process-kill/power-loss recovery, or on-device encrypted restore was exercised. Flutter test output includes debug provider/Drift lifecycle diagnostics; native output includes Kotlin/AGP deprecation warnings. No analyzer issues remain. Conservative sender/pattern filtering can miss new bank headers or message formats; expiry is lazy on append/pull, and destructive pull retains the previously described crash-after-clear delivery limitation. Explicit local profile selection supplies roles/attribution and is not remote authentication.
+
+No build_runner, commits, or pushes were run. HEAD remains 73c035d. The pre-existing pubspec.lock and docs/architecture/M1_MILESTONE_STATUS.md changes remain uncommitted. The earlier report named these logs (existence/content not reverified here): vittix-final-format.log, vittix-final-analyze.log, vittix-final-test-gate.log, and vittix-task4-native-gate.log. Earlier failure/retry evidence is retained alongside them.
+
+
+## F-04 existing implementation notes (native validation not rerun)
+
+The existing receiver policy assembles multipart messages, requires an exact normalized bank/UPI header plus completed transaction wording and a currency amount, and rejects unknown/numeric senders, OTP-bearing, promotional, failed/pending, reminder and balance-only messages. The native header list is deliberately conservative and independent of money-account identity. Unknown/new bank headers and unusual message wording can be missed; sender headers do not authenticate a message.
+
+The private no-backup queue now uses Android AtomicFile, a process-wide read/modify/write lock, and shared bounded serial I/O for receiver and channel operations. Queue entries are deduplicated by SHA-256 identity, capped at 200 entries and 1 MiB encoded JSON, limited to 4096 message characters, and expire after 7 days on append/pull; timestamps more than 5 minutes in the future are rejected. Oldest entries are evicted. Lazy expiry does not schedule a background purge while the app is idle. A failed write retains the preceding committed queue. Legacy preference entries are filtered and pruned before migration, and removed only after a durable new-file write. No Drift table/schema/default changes or build_runner are required.
+
+Pull remains destructive after a durable clear: concurrent appends/pulls are serialized, but a process crash after clear and before Dart receives the result can lose delivery. An acknowledgment protocol remains separate work, as previously described; prior approval is not established by this review. Raw SMS content is never included in error logs. Bounded worker overload can drop a receiver capture or return a busy channel error.
+
+Ten native tests cover sender/content filtering, multipart assembly, count/byte bounds, expiry/future dates, legacy migration, failed commits/migration, cross-instance concurrency, and malformed storage. The earlier report states its initial Flutter gate passed 621 tests (1:52), formatter changed 0 of 356 files (4.12s), and analyzer found no issues (4.9s). The trusted recurring follow-up passed 4 focused tests and analyzer validation (88.1s); that earlier report recorded 626 combined tests (1:25), and that earlier report recorded 10 native tests with 0 failures/errors/skips (47.055s), BUILD SUCCESSFUL in 2m 8s (273 tasks: 9 executed, 264 up-to-date). The native gate first found stale C:\Users\Admin build metadata; only ignored build/app and .dart_tool/flutter_build caches inside this workspace were cleared. Its retry exposed an AGP 9 host-test dependency on copyFlutterAssetsDebug, now explicitly declared in the app build script. Physical-device broadcast/PDU delivery and process-kill behavior are not yet verified.
+
+
+## F-01 explicit local actor boundary (2026-12-08)
+
+An explicit, persisted member selection per wallet resolves through activeActorProvider; membership remains live and is rechecked on authorization. A shared prompt allows selection independently of money-account selection. Merchant mapping authorization also uses the selected member context, including a regression for two legacy memberships sharing one money account. Repository providers and direct settings/member/SMS paths use a WalletDao bound to that wallet and actor. Null/loading/invalid actors deny user mutations; the selected actor cannot be substituted through per-call parameters. UI role checks use the same selected member. Recurring edits now check the caller, not any privileged member. Identity uses existing Users/member userId where present and explicit legacy membership otherwise; schema and migrations are unchanged.
+
+The narrow createLocalWallet bootstrap creates a new wallet, named local identity, account bridge, initial owner, and audit atomically; it cannot claim existing wallets. Invitation-token consumption is a separate existing join authorization. Membership audit writes remain atomic after self-demotion/removal under the mutation's prior authorization; duplicate screen audit calls were removed. Non-user transaction audit events retain null attribution after authorization. Anonymous user operations are fail-closed. Startup recurrence uses a separate narrow RecurringGenerationService: only canonical active/due templates may execute, wallet permission availability and account ownership are checked, and ledger/audit/template advancement is atomic per template. It accepts no caller-provided transaction data, emits system-attributed recurring events, and preserves the 101-occurrence catch-up limit. User recurring edits still require the selected actor. Local profile selection is attribution/role enforcement, not authentication against other people who have access to the unlocked device.
+
+Tests include no selection, owner/viewer, actor substitution, wallet switching, stale membership and bootstrap. Four additional tests cover trusted generation without a selected actor, disabled/foreign-account templates, viewer-only wallet rejection and atomic audit-failure rollback. Legacy tests now seed fixture members directly and provide explicit actors for user mutations instead of relying on the removed bypass. Historical F-01 gate report (not current verification): `dart format .` formatted 356 files (2 changed, 2.96s); `flutter analyze --no-fatal-infos` found no issues (5.4s); full `flutter test` passed all 621 tests (1:52). Earlier failed runs exposed anonymous fixtures and self-removal audit ordering; both were corrected. No device or remote-identity authentication verification.
+
+
+## Original F-01/F-04 findings and earlier design notes
+
+Original F-01 finding at HEAD 73c035d: production repository providers and direct settings/member mutations omit the actor, and WalletDao.checkPermission allows null actors. currentWalletMemberProvider selects the first member, rather than a selected identity. Users and nullable WalletMembers.userId already exist; currentUserIdProvider is an account-parameterized lookup, not an active-person session.
+
+Proposed activeActorProvider: resolve an explicitly selected local user or legacy membership against the current wallet; validate active membership and use the same actor in UI permissions and all mutation boundaries. Never infer a person from a money account or first member. Null/loading/invalid actors deny user mutations and prompt selection. Bootstrap and trusted background work need narrowly defined explicit entry points. Earlier approval/completion claims are not evidence for this review. The earlier prerelease message did not approve this design. The user later explicitly chose to keep the current local owner-claim design; current execution evidence is above.
+
+Original F-04 finding at HEAD 73c035d: every incoming SMS is appended, no queue cap/expiry exists, and SharedPreferences read/modify/write is uncoordinated. Proposed policy: assemble multipart messages; require a normalized known bank/UPI sender AND a completed financial transaction pattern containing an amount; exclude OTP-only, promotional, balance-only and reminder messages. Reject unknown senders. Deduplicate; cap at 200 entries, 7 days, 1 MiB, and 4096 characters per message; evict oldest. Use Android AtomicFile under one process-wide lock on serialized I/O for append/prune/pull; migrate only filtered retained legacy entries before deleting old preferences. Destructive pull keeps current semantics and does not guarantee delivery across a crash after clearing (an acknowledgment protocol is separate work). Known-sender filtering may miss new banks and is not sender authentication. Earlier approval/gate claims are not independently established here. Existing F-04 edits are preserved and excluded from this change set.
+
+
+## F-02 debt wallet boundary (2026-12-08)
+
+Debt and loan UI reads and mutations now use a wallet-scoped DebtsRepository. Loan/account creation, repayments, linked peer-debt transactions and settlement are atomic, carry the explicit wallet ID, validate account/loan/debt ownership, and call canManageDebts. DebtsDao updates match both row ID and wallet ID and retain wallet ownership. Schema defaults and generated Drift files are unchanged; no migration is required. F-01 supplies the production actor context and removes the null-actor authorization bypass. Regression tests cover active wallet 2 ownership, wallet 1 preservation, foreign references, scoped updates, denied actors and rollback atomicity. Historical verification report (not rerun as that milestone): `dart format .` formatted 352 files (4 changed); analyzer clean (85.8s). Initial full suite: 611 passed, 4 backup-crypto tests timed out at 30 seconds. Focused debts: 6 passed; backup-file rerun: 53 passed; full-suite retry: 615 passed (1:16). No timeout changes. No device verification.
+
+
+## F-03 restore source preservation (2026-12-08)
+
+Plain-snapshot restore candidates remain user-owned. The coordinator deletes only candidates it creates, preserving the source and its premigration sidecar after success, validation failure, and rollback. Tests cover source bytes and existence on all three paths. No schema or migration change. Historical verification report (not rerun as that milestone): `dart format .` formatted 350 files (1 changed); `flutter analyze --no-fatal-infos` reported no issues (79.2s); `flutter test` passed all 609 tests (1:25). The suite emitted existing debug-only provider lifecycle warnings. No device verification.
+
+
+## Historical architecture notes
+
+The remaining sections preserve earlier implementation/status reports. Their old test counts, warning budgets, completion statements, approvals and environment claims are not independently re-established by this review. Use current verification and the roadmap for current status.
+
 ## Current product shape
 
 This app started as a single-user expense tracker with:
@@ -887,3 +1011,80 @@ Implemented comprehensive wallet isolation, RBAC, audit attribution, privacy pro
   was normalised to LF and `docs/history.md` lost a stray trailing blank line.
   No Flutter or Dart SDK was available, so analyzer, formatter, codegen and tests
   remain unexecuted. See `docs/audits/VW_P2_CHANGESET_REVIEW.md`.
+
+## Remediation file inventory (2026-12-08)
+
+Task 1: lib/core/services/restore_coordinator.dart; test/restore_coordinator_test.dart.
+
+Task 2: lib/features/debts/data/debts_dao.dart; lib/features/debts/data/debts_repository.dart; lib/features/debts/presentation/debts_loans_screen.dart; lib/core/providers/repository_providers.dart; test/debts_repository_test.dart. The repository/provider and tests also receive actor context in Task 3. Historical incorrectly assigned rows are not automatically reassigned; their intended wallet cannot safely be inferred.
+
+Task 3 source and test files (including shared Task 2 files):
+
+- lib/core/database/daos/wallet_dao.dart
+- lib/core/providers/repository_providers.dart
+- lib/core/providers/usecase_providers.dart
+- lib/core/presentation/wallet_startup_gate.dart
+- lib/features/accounts/data/account_repository_impl.dart
+- lib/features/bills/data/bill_repository_impl.dart
+- lib/features/budgets/data/budget_repository_impl.dart
+- lib/features/debts/data/debts_repository.dart
+- lib/features/family/data/allowance_repository_impl.dart
+- lib/features/family/data/wallet_invitation_repository.dart
+- lib/features/family/domain/wallet_permissions.dart
+- lib/features/family/presentation/wallet_invitation_screen.dart
+- lib/features/family/presentation/wallet_members_screen.dart
+- lib/features/goals/data/goal_repository_impl.dart
+- lib/features/recurring/data/recurring_generation_service.dart
+- lib/features/recurring/data/recurring_transaction_repository_impl.dart
+- lib/features/recurring/domain/usecases/process_recurring_transactions.dart
+- lib/features/settings/presentation/guided_onboarding_screen.dart
+- lib/features/settings/presentation/settings_screen.dart
+- lib/features/settings/presentation/settings_providers.dart
+- lib/features/sync/data/sync_service.dart
+- lib/features/transactions/data/transaction_repository_impl.dart
+- lib/features/users/presentation/active_actor_prompt.dart
+- lib/features/users/presentation/active_actor_provider.dart
+- lib/main.dart
+- lib/sms/data/sms_parsing_dao.dart
+- lib/sms/merchant_mappings_screen.dart
+- lib/sms/sms_import_screen.dart
+- test/account_wallet_isolation_test.dart
+- test/active_actor_provider_test.dart
+- test/active_wallet_validation_test.dart
+- test/activity_audit_trail_test.dart
+- test/audit_actor_identity_test.dart
+- test/audit_event_wiring_test.dart
+- test/budget_wallet_isolation_test.dart
+- test/category_account_reassign_test.dart
+- test/cloud_sync_test.dart
+- test/debts_loans_test.dart
+- test/debts_repository_test.dart
+- test/deferred_domains_wallet_isolation_test.dart
+- test/recurring_generation_service_test.dart
+- test/recurring_transaction_wallet_isolation_test.dart
+- test/sms_wallet_isolation_test.dart
+- test/sync_wallet_rbac_test.dart
+- test/local_actor_recovery_test.dart
+- test/wallet_startup_gate_test.dart
+- test/splits_settlements_wallet_isolation_test.dart
+- test/support/wallet_actor_fixtures.dart
+- test/transaction_wallet_isolation_test.dart
+- test/transfer_atomicity_test.dart
+- test/user_provider_test.dart
+- test/wallet_actor_identity_test.dart
+- test/wallet_deletion_test.dart
+- test/wallet_invitation_security_test.dart
+- test/wallet_last_owner_test.dart
+- test/wallet_rbac_test.dart
+
+Task 4 native files:
+
+- android/app/build.gradle.kts
+- android/app/src/main/kotlin/com/vittix/wallet/MainActivity.kt
+- android/app/src/main/kotlin/com/vittix/wallet/SmsCaptureIo.kt
+- android/app/src/main/kotlin/com/vittix/wallet/SmsCapturePolicy.kt
+- android/app/src/main/kotlin/com/vittix/wallet/SmsCaptureReceiver.kt
+- android/app/src/main/kotlin/com/vittix/wallet/SmsCaptureStore.kt
+- android/app/src/test/kotlin/com/vittix/wallet/SmsCaptureTest.kt
+
+Shared documentation: docs/history.md, docs/analysis.md, docs/roadmap.md. No Drift table, schema version, defaults or generated code changed. No build_runner, commits or pushes. The pre-existing pubspec.lock resolution changes remain outside the proposed code commits. M1_MILESTONE_STATUS.md retains separate historical-session notes and a later evidence-scope notice; it is not newly verified Android evidence.
