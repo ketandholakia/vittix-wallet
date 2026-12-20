@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide isNull, isNotNull;
@@ -83,7 +84,8 @@ void main() {
 
   group('P0-4 Last-Owner Protection Tests', () {
     test('Test 1 — Wallet Starts With Owner', () async {
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
@@ -100,14 +102,16 @@ void main() {
     });
 
     test('Test 2 — Multiple Owners', () async {
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
           role: WalletRole.owner,
         ),
       );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA2,
@@ -118,7 +122,7 @@ void main() {
       expect(await walletDao.countActiveOwners(walletIdA), equals(2));
 
       // Deactivate one owner
-      await walletDao.deactivateMember(walletIdA, accountIdA1);
+      await deactivateMemberAsFixtureOwner(walletDao, walletIdA, accountIdA1);
 
       expect(await walletDao.countActiveOwners(walletIdA), equals(1));
       final activeMembers = await walletDao.getMembersForWallet(walletIdA);
@@ -127,14 +131,16 @@ void main() {
     });
 
     test('Test 3 — Cannot Remove Last Owner', () async {
-      final ownerMemberId = await walletDao.insertMember(
+      final ownerMemberId = await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
           role: WalletRole.owner,
         ),
       );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA2,
@@ -146,13 +152,13 @@ void main() {
 
       // Attempt deactivateMember on last owner -> throws LastOwnerException
       expect(
-        () => walletDao.deactivateMember(walletIdA, accountIdA1),
+        () => deactivateMemberAsFixtureOwner(walletDao, walletIdA, accountIdA1),
         throwsA(isA<LastOwnerException>()),
       );
 
       // Attempt deleteMember on last owner -> throws LastOwnerException
       expect(
-        () => walletDao.deleteMember(ownerMemberId),
+        () => deleteMemberAsFixtureOwner(walletDao, ownerMemberId),
         throwsA(isA<LastOwnerException>()),
       );
 
@@ -168,14 +174,16 @@ void main() {
     });
 
     test('Test 4 — Cannot Demote Last Owner', () async {
-      final ownerMemberId = await walletDao.insertMember(
+      final ownerMemberId = await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
           role: WalletRole.owner,
         ),
       );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA2,
@@ -187,7 +195,8 @@ void main() {
 
       // Attempt to demote owner -> admin
       expect(
-        () => walletDao.updateMember(
+        () => updateMemberAsFixtureOwner(
+          walletDao,
           WalletMembersCompanion(
             id: Value(ownerMemberId),
             walletId: Value(walletIdA),
@@ -200,7 +209,8 @@ void main() {
 
       // Attempt to demote owner -> member
       expect(
-        () => walletDao.updateMember(
+        () => updateMemberAsFixtureOwner(
+          walletDao,
           WalletMembersCompanion(
             id: Value(ownerMemberId),
             walletId: Value(walletIdA),
@@ -213,7 +223,8 @@ void main() {
 
       // Attempt to demote owner -> viewer
       expect(
-        () => walletDao.updateMember(
+        () => updateMemberAsFixtureOwner(
+          walletDao,
           WalletMembersCompanion(
             id: Value(ownerMemberId),
             walletId: Value(walletIdA),
@@ -234,14 +245,16 @@ void main() {
     });
 
     test('Test 5 — Can Demote One of Multiple Owners', () async {
-      final owner1Id = await walletDao.insertMember(
+      final owner1Id = await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
           role: WalletRole.owner,
         ),
       );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA2,
@@ -252,7 +265,8 @@ void main() {
       expect(await walletDao.countActiveOwners(walletIdA), equals(2));
 
       // Demote Owner 1 -> admin (succeeds because Owner 2 exists)
-      await walletDao.updateMember(
+      await updateMemberAsFixtureOwner(
+        walletDao,
         WalletMembersCompanion(
           id: Value(owner1Id),
           walletId: Value(walletIdA),
@@ -270,14 +284,16 @@ void main() {
     });
 
     test('Test 6 — Can Remove One of Multiple Owners', () async {
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
           role: WalletRole.owner,
         ),
       );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA2,
@@ -288,7 +304,7 @@ void main() {
       expect(await walletDao.countActiveOwners(walletIdA), equals(2));
 
       // Deactivate Owner 1 (succeeds because Owner 2 remains)
-      await walletDao.deactivateMember(walletIdA, accountIdA1);
+      await deactivateMemberAsFixtureOwner(walletDao, walletIdA, accountIdA1);
 
       expect(await walletDao.countActiveOwners(walletIdA), equals(1));
       final activeMembers = await walletDao.getMembersForWallet(walletIdA);
@@ -296,21 +312,24 @@ void main() {
     });
 
     test('Test 7 — Removing Non-owner Still Works', () async {
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
           role: WalletRole.owner,
         ),
       );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA2,
           role: WalletRole.member,
         ),
       );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA3,
@@ -319,7 +338,7 @@ void main() {
       );
 
       // Deactivate non-owner member
-      await walletDao.deactivateMember(walletIdA, accountIdA2);
+      await deactivateMemberAsFixtureOwner(walletDao, walletIdA, accountIdA2);
 
       final activeMembers = await walletDao.getMembersForWallet(walletIdA);
       expect(activeMembers.length, equals(2));
@@ -339,7 +358,8 @@ void main() {
     });
 
     test('Test 8 — Demoting Non-owner Still Works', () async {
-      final adminMemberId = await walletDao.insertMember(
+      final adminMemberId = await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA2,
@@ -348,7 +368,8 @@ void main() {
       );
 
       // Demote admin -> member
-      await walletDao.updateMember(
+      await updateMemberAsFixtureOwner(
+        walletDao,
         WalletMembersCompanion(
           id: Value(adminMemberId),
           walletId: Value(walletIdA),
@@ -364,14 +385,16 @@ void main() {
     });
 
     test('Test 9 — Multiple Wallet Isolation', () async {
-      final ownerAId = await walletDao.insertMember(
+      final ownerAId = await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
           role: WalletRole.owner,
         ),
       );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdB,
           accountId: accountIdB1,
@@ -381,7 +404,8 @@ void main() {
 
       // Attempting to demote Wallet A owner fails
       expect(
-        () => walletDao.updateMember(
+        () => updateMemberAsFixtureOwner(
+          walletDao,
           WalletMembersCompanion(
             id: Value(ownerAId),
             walletId: Value(walletIdA),
@@ -400,21 +424,24 @@ void main() {
     });
 
     test('Test 10 — Membership Count Accuracy', () async {
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
           role: WalletRole.owner,
         ),
       );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA2,
           role: WalletRole.admin,
         ),
       );
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA3,
@@ -427,7 +454,8 @@ void main() {
     });
 
     test('Test 11 — Invitation Acceptance Preserves Owner Count', () async {
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
@@ -475,7 +503,8 @@ void main() {
           .insert(const WalletsCompanion(name: Value('New Family Wallet')));
 
       // Insert initial owner member
-      await walletDao.insertMember(
+      await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: newWalletId,
           accountId: accountIdA1,
@@ -487,14 +516,16 @@ void main() {
     });
 
     test('Test 13 — Sequential Role Demotions Rejection', () async {
-      final owner1Id = await walletDao.insertMember(
+      final owner1Id = await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
           role: WalletRole.owner,
         ),
       );
-      final owner2Id = await walletDao.insertMember(
+      final owner2Id = await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA2,
@@ -505,7 +536,8 @@ void main() {
       expect(await walletDao.countActiveOwners(walletIdA), equals(2));
 
       // First demotion succeeds (Owner 1 -> admin)
-      await walletDao.updateMember(
+      await updateMemberAsFixtureOwner(
+        walletDao,
         WalletMembersCompanion(
           id: Value(owner1Id),
           walletId: Value(walletIdA),
@@ -518,7 +550,8 @@ void main() {
 
       // Second demotion fails (Owner 2 -> member)
       expect(
-        () => walletDao.updateMember(
+        () => updateMemberAsFixtureOwner(
+          walletDao,
           WalletMembersCompanion(
             id: Value(owner2Id),
             walletId: Value(walletIdA),
@@ -539,7 +572,8 @@ void main() {
     });
 
     test('Test 14 — No Partial Mutation on Failure', () async {
-      final ownerId = await walletDao.insertMember(
+      final ownerId = await seedWalletMember(
+        walletDao,
         WalletMembersCompanion.insert(
           walletId: walletIdA,
           accountId: accountIdA1,
@@ -553,7 +587,8 @@ void main() {
 
       // Attempt invalid demotion
       try {
-        await walletDao.updateMember(
+        await updateMemberAsFixtureOwner(
+          walletDao,
           WalletMembersCompanion(
             id: Value(ownerId),
             walletId: Value(walletIdA),

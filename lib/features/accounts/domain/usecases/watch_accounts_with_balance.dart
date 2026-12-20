@@ -6,6 +6,6 @@ class WatchAccountsWithBalance {
 
   WatchAccountsWithBalance(this.repository);
 
-  Stream<List<AccountWithBalance>> call() =>
-      repository.watchAccountsWithBalance();
+  Stream<List<AccountWithBalance>> call({bool includeArchived = false}) =>
+      repository.watchAccountsWithBalance(includeArchived: includeArchived);
 }

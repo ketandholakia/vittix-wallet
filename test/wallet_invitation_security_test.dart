@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide isNotNull, isNull;
 import 'package:vittix_wallet/features/family/data/wallet_invitation_repository.dart';
@@ -28,7 +29,8 @@ void main() {
           .insert(const WalletsCompanion(name: Value('Test Wallet')));
 
       // Add an admin member
-      await db.walletDao.insertMember(
+      await seedWalletMember(
+        db.walletDao,
         WalletMembersCompanion.insert(
           walletId: walletId,
           accountId: 2,
@@ -63,7 +65,8 @@ void main() {
           .insert(const WalletsCompanion(name: Value('Test Wallet')));
 
       // Add owner
-      await db.walletDao.insertMember(
+      await seedWalletMember(
+        db.walletDao,
         WalletMembersCompanion.insert(
           walletId: walletId,
           accountId: 1,
@@ -106,7 +109,8 @@ void main() {
         .insert(const WalletsCompanion(name: Value('Test Wallet')));
 
     // Add owner
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: 1,
@@ -147,7 +151,8 @@ void main() {
           .insert(const WalletsCompanion(name: Value('Test Wallet')));
 
       // Add owner
-      await db.walletDao.insertMember(
+      await seedWalletMember(
+        db.walletDao,
         WalletMembersCompanion.insert(
           walletId: walletId,
           accountId: 1,
@@ -188,7 +193,8 @@ void main() {
         .insert(const WalletsCompanion(name: Value('Test Wallet')));
 
     // Account 1 is owner
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: 1,
@@ -197,7 +203,8 @@ void main() {
     );
 
     // Account 2 is just a member
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: 2,
@@ -227,7 +234,8 @@ void main() {
     final walletId = await db
         .into(db.wallets)
         .insert(const WalletsCompanion(name: Value('Test Wallet')));
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: 1,
@@ -273,7 +281,8 @@ void main() {
     final walletId = await db
         .into(db.wallets)
         .insert(const WalletsCompanion(name: Value('Test Wallet')));
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: 1,
@@ -316,7 +325,8 @@ void main() {
     final walletId = await db
         .into(db.wallets)
         .insert(const WalletsCompanion(name: Value('Test Wallet')));
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: 1,
@@ -362,14 +372,16 @@ void main() {
         .into(db.wallets)
         .insert(const WalletsCompanion(name: Value('Wallet 2')));
 
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: wallet1,
         accountId: 1,
         role: WalletRole.owner,
       ),
     );
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: wallet2,
         accountId: 1,
@@ -407,7 +419,8 @@ void main() {
     final walletId = await db
         .into(db.wallets)
         .insert(const WalletsCompanion(name: Value('Test Wallet')));
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: 1,

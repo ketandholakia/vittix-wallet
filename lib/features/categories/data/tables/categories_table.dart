@@ -11,6 +11,7 @@ class Categories extends Table {
   TextColumn get color =>
       text()(); // Storing color as a hex string (e.g., "FF0000")
   BoolColumn get isDefault => boolean().withDefault(const Constant(false))();
+  BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
   IntColumn get parentId => integer().nullable().references(
     Categories,
     #id,

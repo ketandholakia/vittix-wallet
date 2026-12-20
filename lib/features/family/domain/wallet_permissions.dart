@@ -2,6 +2,7 @@ import 'package:vittix_wallet/core/database/app_database.dart';
 import 'package:vittix_wallet/core/providers/database_provider.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 
 final currentWalletMembersProvider = FutureProvider<List<WalletMember>>((
   ref,
@@ -11,11 +12,7 @@ final currentWalletMembersProvider = FutureProvider<List<WalletMember>>((
 });
 
 final currentWalletMemberProvider = FutureProvider<WalletMember?>((ref) async {
-  final walletId = ref.watch(currentWalletIdProvider);
-  final members = await ref
-      .watch(walletDaoProvider)
-      .getMembersForWallet(walletId);
-  return members.isEmpty ? null : members.first;
+  return ref.watch(activeActorProvider.future);
 });
 
 final currentWalletRoleProvider = FutureProvider<WalletRole?>((ref) async {

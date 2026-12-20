@@ -1,3 +1,4 @@
+import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide Column, Category;
 import 'package:flutter/material.dart';
@@ -64,6 +65,11 @@ class _MerchantMappingsScreenState
                         await dao.deleteMerchantMapping(
                           mapping.id,
                           authorizedWalletId: currentWalletId,
+                          actorAccountId: ref
+                              .read(activeActorProvider)
+                              .asData
+                              ?.value
+                              ?.accountId,
                         );
                         setState(() {});
                       },
@@ -156,7 +162,7 @@ class _MerchantMappingsScreenState
                       return;
                     }
 
-                    final dao = ref.read(smsParsingDaoProvider);
+                    final dao = ref.read(activeSmsParsingDaoProvider);
                     final currentWalletId = ref.read(currentWalletIdProvider);
 
                     if (existing == null) {
@@ -168,6 +174,11 @@ class _MerchantMappingsScreenState
                           defaultCategoryId: drift.Value(selectedCategoryId),
                         ),
                         authorizedWalletId: currentWalletId,
+                        actorAccountId: ref
+                            .read(activeActorProvider)
+                            .asData
+                            ?.value
+                            ?.accountId,
                       );
                     } else {
                       await dao.updateMerchantMapping(
@@ -177,6 +188,11 @@ class _MerchantMappingsScreenState
                           defaultCategoryId: drift.Value(selectedCategoryId),
                         ),
                         authorizedWalletId: currentWalletId,
+                        actorAccountId: ref
+                            .read(activeActorProvider)
+                            .asData
+                            ?.value
+                            ?.accountId,
                       );
                     }
                     if (context.mounted) Navigator.pop(context);

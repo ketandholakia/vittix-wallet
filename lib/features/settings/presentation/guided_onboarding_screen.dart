@@ -1,7 +1,6 @@
-import 'package:vittix_wallet/core/database/app_database.dart';
 import 'package:vittix_wallet/core/providers/database_provider.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
-import 'dart:async';
+import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +16,7 @@ class GuidedOnboardingScreen extends ConsumerStatefulWidget {
 class _GuidedOnboardingScreenState
     extends ConsumerState<GuidedOnboardingScreen> {
   final _walletNameController = TextEditingController(text: 'My Wallet');
+  final _ownerNameController = TextEditingController();
   bool _sharedWallet = false;
   bool _walletCreated = false;
 
@@ -24,9 +24,9 @@ class _GuidedOnboardingScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (ref.read(activeActorProvider).asData?.value == null) return;
       await ref
-          .read(databaseProvider)
-          .walletDao
+          .read(activeWalletDaoProvider)
           .logOnboardingActivity(
             walletId: ref.read(currentWalletIdProvider),
             action: 'wallet_creation_started',
@@ -37,28 +37,23 @@ class _GuidedOnboardingScreenState
   @override
   void dispose() {
     _walletNameController.dispose();
+    _ownerNameController.dispose();
     super.dispose();
   }
 
   Future<void> _createWallet() async {
     final name = _walletNameController.text.trim();
-    if (name.isEmpty) return;
+    if (name.isEmpty || _ownerNameController.text.trim().isEmpty) return;
     final db = ref.read(databaseProvider);
-    final walletId = await db
-        .into(db.wallets)
-        .insert(
-          WalletsCompanion.insert(
-            name: name,
-            type: Value(_sharedWallet ? 'shared' : 'personal'),
-          ),
-        );
-    await db.walletDao.logWalletCreated(
-      walletId: walletId,
-      walletType: _sharedWallet ? 'shared' : 'personal',
+    final member = await db.walletDao.createLocalWallet(
+      name: name,
+      ownerName: _ownerNameController.text.trim(),
+      type: _sharedWallet ? 'shared' : 'personal',
     );
-    unawaited(
-      ref.read(currentWalletIdProvider.notifier).selectWallet(walletId),
-    );
+    await ref
+        .read(currentWalletIdProvider.notifier)
+        .selectWallet(member.walletId);
+    await selectActiveActor(ref, member.id);
     ref.invalidate(availableWalletsProvider);
     setState(() => _walletCreated = true);
     if (mounted) {
@@ -75,6 +70,12 @@ class _GuidedOnboardingScreenState
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          TextField(
+            controller: _ownerNameController,
+            decoration: const InputDecoration(
+              labelText: 'Your local identity name',
+            ),
+          ),
           const Card(
             child: ListTile(
               leading: Icon(Icons.tour_outlined),

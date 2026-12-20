@@ -33,6 +33,10 @@ extension AppDatabaseMigrations on AppDatabase {
     if (from < 17) await migrateToV17(m);
     if (from < 18) await migrateToV18(m);
     if (from < 19) await migrateToV19(m);
+    if (from < 20) await migrateToV20(m);
+    if (from < 21) await migrateToV21(m);
+    if (from < 22) await migrateToV22(m);
+    if (from < 23) await migrateToV23(m);
   }
 
   Future<void> migrateToV2(Migrator m) async {
@@ -241,5 +245,25 @@ extension AppDatabaseMigrations on AppDatabase {
   Future<void> migrateToV19(Migrator m) async {
     // Keep near-simultaneous remote edits instead of dropping them.
     await m.createTable(syncConflicts);
+  }
+
+  Future<void> migrateToV23(Migrator m) async {
+    await m.createTable(transactionTemplates);
+  }
+
+  Future<void> migrateToV22(Migrator m) async {
+    await m.addColumn(transactions, transactions.refundOfId);
+  }
+
+  Future<void> migrateToV21(Migrator m) async {
+    await m.addColumn(transactions, transactions.paymentMethod);
+  }
+
+  Future<void> migrateToV20(Migrator m) async {
+    // Archiving hides accounts and categories from pickers without deleting
+    // their history; groupName lets accounts be grouped in the account list.
+    await m.addColumn(accounts, accounts.isArchived);
+    await m.addColumn(accounts, accounts.groupName);
+    await m.addColumn(categories, categories.isArchived);
   }
 }

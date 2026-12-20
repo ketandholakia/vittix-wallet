@@ -146,44 +146,37 @@ class BudgetListItem extends ConsumerWidget {
                 minHeight: 8,
                 borderRadius: BorderRadius.circular(4),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Spent: ${currencyFormat.format(spent)}',
-                    style: Theme.of(context).textTheme.bodyMedium,
+                  Expanded(
+                    child: Text(
+                      '${currencyFormat.format(spent)} of '
+                      '${currencyFormat.format(total)}',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'Total Limit: ${currencyFormat.format(total)}',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (budget.rolloverAmount != 0.0)
-                        Text(
-                          '(${currencyFormat.format(budget.amount)} base)',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: Colors.grey[600]),
-                        ),
-                    ],
+                  Text(
+                    remaining < 0
+                        ? '${currencyFormat.format(remaining.abs())} over'
+                        : '${currencyFormat.format(remaining)} left',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: remaining < 0 ? Colors.red : getProgressColor(),
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  'Remaining: ${currencyFormat.format(remaining)}',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: remaining < 0 ? Colors.red : null,
-                    fontWeight: FontWeight.bold,
+              if (budget.rolloverAmount != 0.0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    '${currencyFormat.format(budget.amount)} base limit',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
                   ),
                 ),
-              ),
             ],
           ),
         ),

@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide isNull, isNotNull, Budget, Transaction, TransactionType, Category;
@@ -55,7 +56,8 @@ void main() {
         );
 
     // Seed Wallet A memberships (User A = Owner)
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountUserA,
@@ -64,14 +66,16 @@ void main() {
     );
 
     // Seed Wallet B memberships (User B = Owner, User A = Member)
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdB,
         accountId: accountUserB,
         role: WalletRole.owner,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdB,
         accountId: accountUserA,
@@ -80,14 +84,16 @@ void main() {
     );
 
     // Wallet C has User B as active, but User A is INACTIVE member
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdC,
         accountId: accountUserB,
         role: WalletRole.owner,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdC,
         accountId: accountUserA,

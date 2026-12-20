@@ -6,6 +6,22 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Thrown when an automatic backup cannot be produced. The caller (startup job
+/// log or the Auto Backup screen) reports the message; a failed backup must
+/// never look like a skipped one.
+class AutoBackupException implements Exception {
+  const AutoBackupException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Read access to the stored auto-backup passphrase. Injectable so tests can
+/// run without platform secure storage.
+typedef PassphraseReader = Future<String?> Function();
+
 /// User preferences for automatic backups.
 class AutoBackupSettings {
   const AutoBackupSettings({
@@ -72,8 +88,8 @@ class AutoBackupSettings {
 /// once per [AutoBackupSettings.intervalDays]. Older backups beyond
 /// [keepCount] are pruned so the folder does not grow without bound.
 class AutoBackupService {
-  AutoBackupService(this._backupService, {FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+  AutoBackupService(this._backupService, {PassphraseReader? passphraseReader})
+    : _passphraseReader = passphraseReader ?? _secureStoragePassphraseReader;
 
   static const _lastRunKey = 'auto_backup_last_run';
   static const _passphraseKey = 'auto_backup_passphrase';
@@ -81,8 +97,15 @@ class AutoBackupService {
   /// Number of backup files kept in the target folder.
   static const keepCount = 5;
 
+  /// Matches only fully published backup files. Staging artifacts use
+  /// `expense_backup_….tmp-<random>` names and MUST never be counted by
+  /// retention pruning.
+  static final RegExp _publishedBackupPattern = RegExp(
+    r'^expense_backup_\d{8}_\d{6}\.db(\.enc)?$',
+  );
+
   final BackupService _backupService;
-  final FlutterSecureStorage _storage;
+  final PassphraseReader _passphraseReader;
 
   static Future<void> setPassphrase(String passphrase) =>
       const FlutterSecureStorage().write(
@@ -90,7 +113,10 @@ class AutoBackupService {
         value: passphrase,
       );
 
-  Future<String?> readPassphrase() => _storage.read(key: _passphraseKey);
+  static Future<String?> _secureStoragePassphraseReader() =>
+      const FlutterSecureStorage().read(key: _passphraseKey);
+
+  Future<String?> readPassphrase() => _passphraseReader();
 
   /// Creates a backup when one is due. Returns the file written, or null when
   /// nothing was due / the configuration is incomplete.
@@ -119,7 +145,15 @@ class AutoBackupService {
     final File file;
     if (settings.encrypt) {
       final passphrase = await readPassphrase();
-      if (passphrase == null || passphrase.isEmpty) return null;
+      if (passphrase == null || passphrase.isEmpty) {
+        // A configured-but-unusable encrypted backup must be reported, not
+        // silently skipped: the user believes they have backups that do not
+        // exist.
+        throw const AutoBackupException(
+          'Automatic encrypted backup is on, but no passphrase is saved. '
+          'Open Automatic Backup settings and save one.',
+        );
+      }
       file = await _backupService.createEncryptedSnapshot(
         p.join(dir.path, '$name.enc'),
         passphrase,
@@ -129,8 +163,31 @@ class AutoBackupService {
     }
 
     await prefs.setInt(_lastRunKey, at.millisecondsSinceEpoch);
+    await _cleanupAbandonedTemporaries(dir);
     await _prune(dir);
     return file;
+  }
+
+  /// Deletes leftover staging files from interrupted earlier runs.
+  ///
+  /// Staged artifacts use names like `expense_backup_….tmp-<random>`; they are
+  /// never counted as backups and are removed best-effort here. Deletion
+  /// failures are logged and never fail the backup.
+  Future<void> _cleanupAbandonedTemporaries(Directory dir) async {
+    for (final entry in dir.listSync()) {
+      if (entry is! File) continue;
+      final name = p.basename(entry.path);
+      if (name.startsWith('expense_backup_') && name.contains('.tmp')) {
+        try {
+          await entry.delete();
+        } on FileSystemException catch (error) {
+          AppLogger.warn(
+            'Could not delete stale backup temp ${entry.path}',
+            error,
+          );
+        }
+      }
+    }
   }
 
   /// Keeps only the [keepCount] most recent backups.
@@ -139,7 +196,7 @@ class AutoBackupService {
         dir
             .listSync()
             .whereType<File>()
-            .where((f) => p.basename(f.path).startsWith('expense_backup_'))
+            .where((f) => _publishedBackupPattern.hasMatch(p.basename(f.path)))
             .toList()
           ..sort((a, b) => a.path.compareTo(b.path));
 

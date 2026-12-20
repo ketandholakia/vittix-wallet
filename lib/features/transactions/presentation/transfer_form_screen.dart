@@ -49,7 +49,7 @@ class _TransferFormScreenState extends ConsumerState<TransferFormScreen> {
   Future<Category> _getOrCreateTransferCategory() async {
     final categories = await ref
         .read(categoryRepositoryProvider)
-        .watchAllCategories()
+        .watchAllCategories(includeArchived: true)
         .first;
     final transferCategory = categories.firstWhere(
       (c) => c.name.toLowerCase() == 'transfer',
@@ -66,7 +66,7 @@ class _TransferFormScreenState extends ConsumerState<TransferFormScreen> {
       await ref.read(categoryRepositoryProvider).addCategory(transferCategory);
       final updatedCategories = await ref
           .read(categoryRepositoryProvider)
-          .watchAllCategories()
+          .watchAllCategories(includeArchived: true)
           .first;
       return updatedCategories.firstWhere(
         (c) => c.name.toLowerCase() == 'transfer',

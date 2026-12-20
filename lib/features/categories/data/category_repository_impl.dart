@@ -118,9 +118,21 @@ class CategoryRepositoryImpl implements CategoryRepository {
   }
 
   @override
-  Stream<List<Category>> watchAllCategories() {
-    return _categoryDao.watchAllCategories().map((dbCategories) {
-      return dbCategories.map((dbCategory) => dbCategory.toDomain()).toList();
+  Future<void> setCategoryArchived(int id, bool archived) async {
+    final ids = await _subtreeIds(id);
+    await _categoryDao.attachedDatabase.transaction(() async {
+      await _categoryDao.setArchived(ids, archived);
     });
+  }
+
+  @override
+  Stream<List<Category>> watchAllCategories({bool includeArchived = false}) {
+    return _categoryDao
+        .watchAllCategories(includeArchived: includeArchived)
+        .map((dbCategories) {
+          return dbCategories
+              .map((dbCategory) => dbCategory.toDomain())
+              .toList();
+        });
   }
 }

@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide isNull, isNotNull, Budget, Transaction, TransactionType, Category;
@@ -139,35 +140,40 @@ void main() {
         );
 
     // Seed Wallet A memberships
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountOwnerA,
         role: WalletRole.owner,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountAdminA,
         role: WalletRole.admin,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountMemberA,
         role: WalletRole.member,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountViewerA,
         role: WalletRole.viewer,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdA,
         accountId: accountInactiveA,
@@ -177,14 +183,16 @@ void main() {
     );
 
     // Seed Wallet B memberships
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdB,
         accountId: accountOwnerB,
         role: WalletRole.owner,
       ),
     );
-    await walletDao.insertMember(
+    await seedWalletMember(
+      walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdB,
         accountId: accountViewerB,
@@ -692,6 +700,7 @@ void main() {
         database.transactionDao,
         capturedWalletId,
         walletDao,
+        accountOwnerA,
       );
 
       final category = Category(

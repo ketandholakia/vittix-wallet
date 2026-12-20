@@ -7,7 +7,10 @@ part 'sms_parsing_dao.g.dart';
 @DriftAccessor(tables: [MerchantMappings, UnrecognizedSmsEntries])
 class SmsParsingDao extends DatabaseAccessor<AppDatabase>
     with _$SmsParsingDaoMixin {
-  SmsParsingDao(super.db);
+  SmsParsingDao(super.db, {WalletDao? walletDao})
+    : _walletDao = walletDao ?? db.walletDao;
+
+  final WalletDao _walletDao;
 
   Future<List<MerchantMapping>> getMerchantMappings(int walletId) {
     return (select(
@@ -39,7 +42,7 @@ class SmsParsingDao extends DatabaseAccessor<AppDatabase>
       );
     }
 
-    await attachedDatabase.walletDao.checkPermission(
+    await _walletDao.checkPermission(
       walletId: authorizedWalletId,
       permissionCheck: (s, r) => s.canManageMerchantMappings(r),
       actorAccountId: actorAccountId,
@@ -56,7 +59,7 @@ class SmsParsingDao extends DatabaseAccessor<AppDatabase>
     required int authorizedWalletId,
     int? actorAccountId,
   }) async {
-    await attachedDatabase.walletDao.checkPermission(
+    await _walletDao.checkPermission(
       walletId: authorizedWalletId,
       permissionCheck: (s, r) => s.canManageMerchantMappings(r),
       actorAccountId: actorAccountId,
@@ -93,7 +96,7 @@ class SmsParsingDao extends DatabaseAccessor<AppDatabase>
     required int authorizedWalletId,
     int? actorAccountId,
   }) async {
-    await attachedDatabase.walletDao.checkPermission(
+    await _walletDao.checkPermission(
       walletId: authorizedWalletId,
       permissionCheck: (s, r) => s.canManageMerchantMappings(r),
       actorAccountId: actorAccountId,

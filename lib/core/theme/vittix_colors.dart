@@ -6,7 +6,9 @@ class VittixColors {
   static const Color primaryNavy = Color(0xFF0B1F3A);
   static const Color darkBackground = Color(0xFF071524);
   static const Color darkSurface = Color(0xFF102846);
-  static const Color accentGreen = Color(0xFF5AD84F);
+
+  /// Brand teal, shared with the dashboard header. Used for primary actions.
+  static const Color accent = Color(0xFF1BC5BD);
   static const Color successGreen = Color(0xFF22C55E);
   static const Color warningAmber = Color(0xFFF59E0B);
   static const Color errorRed = Color(0xFFEF4444);

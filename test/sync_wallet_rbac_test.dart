@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 
 class MockSecureStorage extends FlutterSecureStorage {
   const MockSecureStorage();
@@ -52,6 +53,18 @@ void main() {
 
   late ProviderContainer container;
   late SyncNotifier syncNotifier;
+
+  Future<void> selectActorAccount(int accountId) async {
+    final member =
+        await (database.select(database.walletMembers)..where(
+              (m) =>
+                  m.walletId.equals(walletIdA) & m.accountId.equals(accountId),
+            ))
+            .getSingle();
+    container.read(selectedActorMemberIdProvider(walletIdA).notifier).state =
+        member.id;
+    await container.read(activeActorProvider.future);
+  }
 
   setUp(() async {
     database = AppDatabase.forTesting(NativeDatabase.memory());
@@ -201,6 +214,10 @@ void main() {
     container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(database),
+        currentWalletIdProvider.overrideWith(
+          (ref) =>
+              CurrentWalletIdNotifier(null)..forceSetStateForTest(walletIdA),
+        ),
         isSimulatedSyncProvider.overrideWith(
           (ref) => IsSimulatedSyncNotifier(null),
         ),
@@ -212,6 +229,8 @@ void main() {
         ),
       ],
     );
+    await container.read(sharedPreferencesProvider.future);
+    await selectActorAccount(accountOwnerA);
     syncNotifier = container.read(syncStateProvider.notifier);
   });
 
@@ -222,14 +241,12 @@ void main() {
 
   group('P1-3 Sync Service RBAC & Authorization Tests', () {
     test('Test 1 — OWNER sync allowed', () async {
-      await syncNotifier.performSync(
-        targetWalletId: walletIdA,
-        actorAccountId: accountOwnerA,
-      );
+      await syncNotifier.performSync(targetWalletId: walletIdA);
       expect(syncNotifier.state.status, equals(SyncStatus.success));
     });
 
     test('Test 2 — ADMIN sync allowed', () async {
+      await selectActorAccount(accountAdminA);
       await syncNotifier.performSync(
         targetWalletId: walletIdA,
         actorAccountId: accountAdminA,
@@ -238,6 +255,7 @@ void main() {
     });
 
     test('Test 3 — MEMBER sync allowed', () async {
+      await selectActorAccount(accountMemberA);
       await syncNotifier.performSync(
         targetWalletId: walletIdA,
         actorAccountId: accountMemberA,
@@ -246,6 +264,7 @@ void main() {
     });
 
     test('Test 4 — VIEWER sync denied', () async {
+      await selectActorAccount(accountViewerA);
       expect(
         () => syncNotifier.performSync(
           targetWalletId: walletIdA,
@@ -256,6 +275,9 @@ void main() {
     });
 
     test('Test 5 — Missing membership sync denied', () async {
+      container.read(selectedActorMemberIdProvider(walletIdA).notifier).state =
+          null;
+      await container.read(activeActorProvider.future);
       const nonMemberAccountId = 99999;
       expect(
         () => syncNotifier.performSync(
@@ -267,6 +289,7 @@ void main() {
     });
 
     test('Test 6 — Inactive membership sync denied', () async {
+      await selectActorAccount(accountInactiveA);
       expect(
         () => syncNotifier.performSync(
           targetWalletId: walletIdA,
@@ -289,6 +312,89 @@ void main() {
   });
 
   group('P1-3 Target Wallet & Attack Protection Tests', () {
+    test(
+      'authorized owner cannot supply a different active member as sync actor',
+      () async {
+        // The selected owner can sync and the supplied admin has membership.
+        // Only the actor-mismatch guard should reject this call.
+        await selectActorAccount(accountOwnerA);
+        await expectLater(
+          syncNotifier.performSync(
+            targetWalletId: walletIdA,
+            actorAccountId: accountAdminA,
+          ),
+          throwsA(
+            isA<WalletPermissionDeniedException>().having(
+              (error) => error.message,
+              'message',
+              'The sync actor must match the selected wallet member.',
+            ),
+          ),
+        );
+        expect(syncNotifier.state.status, SyncStatus.error);
+        await syncNotifier.performSync(targetWalletId: walletIdA);
+        expect(syncNotifier.state.status, SyncStatus.success);
+      },
+    );
+
+    test('selected viewer cannot supply the owner account to sync', () async {
+      await selectActorAccount(accountViewerA);
+      await expectLater(
+        syncNotifier.performSync(
+          targetWalletId: walletIdA,
+          actorAccountId: accountOwnerA,
+        ),
+        throwsA(isA<WalletPermissionDeniedException>()),
+      );
+      expect(syncNotifier.state.status, SyncStatus.error);
+    });
+
+    test(
+      'shared account cannot turn a selected viewer into the owner',
+      () async {
+        final id = await database
+            .into(database.walletMembers)
+            .insert(
+              WalletMembersCompanion.insert(
+                walletId: walletIdA,
+                accountId: accountOwnerA,
+                role: WalletRole.viewer,
+              ),
+            );
+        container
+                .read(selectedActorMemberIdProvider(walletIdA).notifier)
+                .state =
+            id;
+        await container.read(activeActorProvider.future);
+        await expectLater(
+          syncNotifier.performSync(
+            targetWalletId: walletIdA,
+            actorAccountId: accountOwnerA,
+          ),
+          throwsA(isA<WalletPermissionDeniedException>()),
+        );
+        expect(syncNotifier.state.status, SyncStatus.error);
+      },
+    );
+
+    test(
+      'no selected actor cannot be replaced with a caller-supplied owner',
+      () async {
+        container
+                .read(selectedActorMemberIdProvider(walletIdA).notifier)
+                .state =
+            null;
+        await container.read(activeActorProvider.future);
+        await expectLater(
+          syncNotifier.performSync(
+            targetWalletId: walletIdA,
+            actorAccountId: accountOwnerA,
+          ),
+          throwsA(isA<WalletPermissionDeniedException>()),
+        );
+      },
+    );
+
     test(
       'Attack 1 — Actor in Wallet A attempting to sync Wallet B is DENIED',
       () async {
@@ -478,6 +584,7 @@ void main() {
       'Test 8 — Sync succeeds, membership deactivated mid-session, next sync DENIED',
       () async {
         // 1. Initial sync authorized for MEMBER
+        await selectActorAccount(accountMemberA);
         await syncNotifier.performSync(
           targetWalletId: walletIdA,
           actorAccountId: accountMemberA,

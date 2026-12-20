@@ -1,3 +1,4 @@
+import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 import 'package:vittix_wallet/core/database/app_database.dart' as db;
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
 import 'package:vittix_wallet/core/providers/database_provider.dart';
@@ -13,7 +14,10 @@ import 'package:share_plus/share_plus.dart';
 
 final walletInvitationRepositoryProvider = Provider<WalletInvitationRepository>(
   (ref) {
-    return WalletInvitationRepositoryImpl(ref.watch(walletDaoProvider));
+    return WalletInvitationRepositoryImpl(
+      ref.watch(walletDaoProvider),
+      actorDao: ref.watch(activeWalletDaoProvider),
+    );
   },
 );
 
@@ -164,16 +168,11 @@ class _WalletInvitationScreenState
             onPressed: () async {
               final accountId = _selectedAccount?.id;
               if (accountId == null) return;
-              final database = ref.read(databaseProvider);
-              final owners =
-                  await (database.select(database.walletMembers)..where(
-                        (m) =>
-                            m.walletId.equals(walletId) &
-                            m.role.equals(db.WalletRole.owner.name),
-                      ))
-                      .get();
-              if (owners.isEmpty) {
-                return; // Cannot invite without an active owner
+              final actor = await ref.read(activeActorProvider.future);
+              if (actor == null) {
+                throw const db.WalletPermissionDeniedException(
+                  'Select an active identity.',
+                );
               }
 
               final invitationId = await ref
@@ -182,7 +181,7 @@ class _WalletInvitationScreenState
                     walletId: walletId,
                     invitedAccountId: accountId,
                     role: _selectedRole,
-                    invitedByAccountId: owners.first.accountId,
+                    invitedByAccountId: actor.accountId,
                   );
               final invitation = await ref
                   .read(walletDaoProvider)
@@ -331,25 +330,10 @@ class _WalletInvitationScreenState
                                     db.WalletInvitationStatus.pending
                                 ? () async {
                                     try {
-                                      final database = ref.read(
-                                        databaseProvider,
+                                      final actor = await ref.read(
+                                        activeActorProvider.future,
                                       );
-                                      final owners =
-                                          await (database.select(
-                                                database.walletMembers,
-                                              )..where(
-                                                (m) =>
-                                                    m.walletId.equals(
-                                                      walletId,
-                                                    ) &
-                                                    m.role.equals(
-                                                      db.WalletRole.owner.name,
-                                                    ),
-                                              ))
-                                              .get();
-                                      final ownerId = owners.isNotEmpty
-                                          ? owners.first.accountId
-                                          : invitation.invitedByAccountId;
+                                      final ownerId = actor?.accountId;
                                       if (ownerId == null) {
                                         throw Exception('No actor available');
                                       }

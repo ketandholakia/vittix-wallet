@@ -11,6 +11,9 @@ IconData iconForAccountType(AccountType type) => switch (type) {
   AccountType.loan => Symbols.real_estate_agent,
   AccountType.cash => Symbols.payments,
   AccountType.income => Symbols.savings,
+  AccountType.savings => Symbols.savings,
+  AccountType.upi => Symbols.qr_code_2,
+  AccountType.digitalWallet => Symbols.account_balance_wallet,
 };
 
 Color colorForAccountType(AccountType type) => switch (type) {
@@ -19,6 +22,9 @@ Color colorForAccountType(AccountType type) => switch (type) {
   AccountType.loan => const Color(0xFF9C27B0),
   AccountType.cash => const Color(0xFF45D4A3),
   AccountType.income => const Color(0xFF2196F3),
+  AccountType.savings => const Color(0xFF26A69A),
+  AccountType.upi => const Color(0xFFFF9D43),
+  AccountType.digitalWallet => const Color(0xFF7E57C2),
 };
 
 Future<Account?> showAccountFormDialog(
@@ -46,6 +52,7 @@ class _AccountFormDialogState extends ConsumerState<_AccountFormDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _balanceController;
+  late final TextEditingController _groupController;
   late AccountType _selectedType;
 
   late final CurrencyTextInputFormatter _balanceFormatter;
@@ -69,6 +76,9 @@ class _AccountFormDialogState extends ConsumerState<_AccountFormDialog> {
           ? _balanceFormatter.formatDouble(widget.account!.openingBalance)
           : '0',
     );
+    _groupController = TextEditingController(
+      text: widget.account?.groupName ?? '',
+    );
     _selectedType = widget.account?.type ?? AccountType.bank;
   }
 
@@ -76,6 +86,7 @@ class _AccountFormDialogState extends ConsumerState<_AccountFormDialog> {
   void dispose() {
     _nameController.dispose();
     _balanceController.dispose();
+    _groupController.dispose();
     super.dispose();
   }
 
@@ -92,6 +103,11 @@ class _AccountFormDialogState extends ConsumerState<_AccountFormDialog> {
         color: widget.account?.color ?? colorForAccountType(_selectedType),
         openingBalance: openingBalance,
         isDefault: widget.account?.isDefault ?? false,
+        // Editing must not silently restore an archived account.
+        isArchived: widget.account?.isArchived ?? false,
+        groupName: _groupController.text.trim().isEmpty
+            ? null
+            : _groupController.text.trim(),
       ),
     );
   }
@@ -136,6 +152,15 @@ class _AccountFormDialogState extends ConsumerState<_AccountFormDialog> {
               },
             ),
             const SizedBox(height: 12),
+            TextFormField(
+              controller: _groupController,
+              decoration: const InputDecoration(
+                labelText: 'Group (optional)',
+                prefixIcon: Icon(Icons.folder_outlined),
+              ),
+              maxLength: 50,
+              textCapitalization: TextCapitalization.words,
+            ),
             TextFormField(
               controller: _balanceController,
               decoration: InputDecoration(

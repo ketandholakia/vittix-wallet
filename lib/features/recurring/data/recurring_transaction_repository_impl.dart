@@ -42,19 +42,13 @@ class RecurringTransactionRepositoryImpl
     );
   }
 
-  /// Checks if the wallet has any active membership with the required permission.
-  /// This is a wallet-level check (no specific actor) that ensures the wallet
-  /// is accessible and has at least one active member with the required role.
+  /// Authorizes the caller (or the production DAO's bound active actor).
   Future<void> _checkManagePermission() async {
-    final hasActiveMember = await _walletDao.hasActiveMemberWithPermission(
+    await _walletDao.checkPermission(
       walletId: walletId,
+      actorAccountId: actorAccountId,
       permissionCheck: (s, r) => s.canManageRecurringTransactions(r),
     );
-    if (!hasActiveMember) {
-      throw db.WalletPermissionDeniedException(
-        'Permission denied: Wallet $walletId does not have any active member with permission to manage recurring transactions.',
-      );
-    }
   }
 
   /// Validates that the referenced account belongs to the same wallet as the

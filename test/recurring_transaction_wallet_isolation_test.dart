@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide
@@ -121,11 +122,12 @@ void main() {
     await database.close();
   });
 
-  RecurringTransactionRepositoryImpl makeRepo(int walletId) {
+  RecurringTransactionRepositoryImpl makeRepo(int walletId, {int? actor}) {
     return RecurringTransactionRepositoryImpl(
       database.recurringTransactionDao,
       database.walletDao,
       walletId,
+      actorAccountId: actor ?? (walletId == walletIdA ? 1 : 2),
     );
   }
 
@@ -260,7 +262,7 @@ void main() {
                 role: WalletRole.admin,
               ),
             );
-        final repoC = makeRepo(walletC);
+        final repoC = makeRepo(walletC, actor: accountC);
         await repoC.add(makeDomain(walletId: walletC, accountId: accountC));
         final records = await repoC.watchAll().first;
         expect(records.length, 1);
@@ -290,7 +292,7 @@ void main() {
                 role: WalletRole.member,
               ),
             );
-        final repoC = makeRepo(walletC);
+        final repoC = makeRepo(walletC, actor: accountC);
         await repoC.add(makeDomain(walletId: walletC, accountId: accountC));
         final records = await repoC.watchAll().first;
         expect(records.length, 1);
@@ -320,7 +322,7 @@ void main() {
                 role: WalletRole.viewer,
               ),
             );
-        final repoC = makeRepo(walletC);
+        final repoC = makeRepo(walletC, actor: accountC);
         expect(
           () => repoC.add(makeDomain(walletId: walletC, accountId: accountC)),
           throwsA(isA<WalletPermissionDeniedException>()),
@@ -343,7 +345,7 @@ void main() {
               ),
             );
         // No membership seeded for wallet C
-        final repoC = makeRepo(walletC);
+        final repoC = makeRepo(walletC, actor: accountC);
         expect(
           () => repoC.add(makeDomain(walletId: walletC, accountId: accountC)),
           throwsA(isA<WalletPermissionDeniedException>()),
@@ -375,7 +377,7 @@ void main() {
                 isActive: const Value(false),
               ),
             );
-        final repoC = makeRepo(walletC);
+        final repoC = makeRepo(walletC, actor: accountC);
         expect(
           () => repoC.add(makeDomain(walletId: walletC, accountId: accountC)),
           throwsA(isA<WalletPermissionDeniedException>()),
@@ -523,7 +525,7 @@ void main() {
       test('Test 22 — deleted wallet cleanup', () async {
         final repoA = makeRepo(walletIdA);
         await repoA.add(makeDomain(walletId: walletIdA, accountId: accountIdA));
-        await database.walletDao.deleteWallet(walletIdA);
+        await deleteWalletAsFixtureOwner(database, walletIdA);
         final records = await database.recurringTransactionDao
             .watchAllWithDetails(walletIdA)
             .first;
@@ -556,7 +558,7 @@ void main() {
                 isActive: const Value(false),
               ),
             );
-        final repoC = makeRepo(walletC);
+        final repoC = makeRepo(walletC, actor: accountC);
         expect(
           () => repoC.add(makeDomain(walletId: walletC, accountId: accountC)),
           throwsA(isA<WalletPermissionDeniedException>()),
@@ -571,7 +573,7 @@ void main() {
         final txRepoA = TransactionRepositoryImpl(
           database.transactionDao,
           walletIdA,
-          database.walletDao,
+          await ownerFixtureDao(database, walletIdA),
         );
         await database
             .into(database.recurringTransactions)
@@ -607,7 +609,7 @@ void main() {
         final txRepoA = TransactionRepositoryImpl(
           database.transactionDao,
           walletIdA,
-          database.walletDao,
+          await ownerFixtureDao(database, walletIdA),
         );
         await database
             .into(database.recurringTransactions)
@@ -662,7 +664,7 @@ void main() {
           final txRepoB = TransactionRepositoryImpl(
             database.transactionDao,
             walletIdB,
-            database.walletDao,
+            await ownerFixtureDao(database, walletIdB),
           );
           await database
               .into(database.recurringTransactions)
@@ -743,7 +745,7 @@ void main() {
         await database
             .into(database.recurringTransactions)
             .insert(makeCompanion(walletId: walletC, accountId: accountC));
-        final repoC = makeRepo(walletC);
+        final repoC = makeRepo(walletC, actor: accountC);
         expect(
           () => repoC.add(makeDomain(walletId: walletC, accountId: accountC)),
           throwsA(isA<WalletPermissionDeniedException>()),
@@ -757,7 +759,7 @@ void main() {
             .insert(makeCompanion(walletId: walletIdA, accountId: accountIdA));
         var records = await repoA.watchAll().first;
         expect(records.length, 1);
-        await database.walletDao.deleteWallet(walletIdA);
+        await deleteWalletAsFixtureOwner(database, walletIdA);
         final dbRecords = await database.recurringTransactionDao
             .watchAllWithDetails(walletIdA)
             .first;
@@ -783,7 +785,7 @@ void main() {
             .watchAllWithDetails(walletIdA)
             .first;
         expect(records.length, 2);
-        await database.walletDao.deleteWallet(walletIdA);
+        await deleteWalletAsFixtureOwner(database, walletIdA);
         records = await database.recurringTransactionDao
             .watchAllWithDetails(walletIdA)
             .first;
@@ -797,7 +799,7 @@ void main() {
         await database
             .into(database.recurringTransactions)
             .insert(makeCompanion(walletId: walletIdB, accountId: accountIdB));
-        await database.walletDao.deleteWallet(walletIdA);
+        await deleteWalletAsFixtureOwner(database, walletIdA);
         final recordsB = await database.recurringTransactionDao
             .watchAllWithDetails(walletIdB)
             .first;

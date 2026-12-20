@@ -1,7 +1,16 @@
 import 'package:vittix_wallet/features/transactions/domain/transaction.dart';
 import 'package:flutter/material.dart';
 
-enum AccountType { bank, creditCard, loan, cash, income }
+enum AccountType {
+  bank,
+  creditCard,
+  loan,
+  cash,
+  income,
+  savings,
+  upi,
+  digitalWallet,
+}
 
 extension AccountTypeX on AccountType {
   String get label => switch (this) {
@@ -10,6 +19,9 @@ extension AccountTypeX on AccountType {
     AccountType.loan => 'Loan',
     AccountType.cash => 'Cash',
     AccountType.income => 'Income Account',
+    AccountType.savings => 'Savings Account',
+    AccountType.upi => 'UPI Account',
+    AccountType.digitalWallet => 'Digital Wallet',
   };
 
   bool get isLiability =>
@@ -24,6 +36,8 @@ class Account {
   final Color color;
   final double openingBalance;
   final bool isDefault;
+  final bool isArchived;
+  final String? groupName;
   final String? currencyCode;
 
   const Account({
@@ -34,6 +48,8 @@ class Account {
     required this.color,
     this.openingBalance = 0,
     this.isDefault = false,
+    this.isArchived = false,
+    this.groupName,
     this.currencyCode,
   });
 

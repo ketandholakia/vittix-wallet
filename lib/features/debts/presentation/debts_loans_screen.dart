@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:vittix_wallet/core/database/app_database.dart' hide Column;
-import 'package:vittix_wallet/core/database/database_provider.dart';
+
+import 'package:vittix_wallet/core/providers/repository_providers.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 
 // Repayment calculation helper
@@ -20,15 +21,11 @@ double calculateEmi(double principal, double annualRate, int tenureMonths) {
 
 // Stream providers for dynamic updates
 final loansStreamProvider = StreamProvider<List<LoanDb>>((ref) {
-  final db = ref.watch(databaseProvider);
-  final walletId = ref.watch(currentWalletIdProvider);
-  return db.debtsDao.watchAllLoans(walletId);
+  return ref.watch(debtsRepositoryProvider).watchLoans();
 });
 
 final peerDebtsStreamProvider = StreamProvider<List<PeerDebtDb>>((ref) {
-  final db = ref.watch(databaseProvider);
-  final walletId = ref.watch(currentWalletIdProvider);
-  return db.debtsDao.watchPeerDebts(walletId);
+  return ref.watch(debtsRepositoryProvider).watchPeerDebts();
 });
 
 class DebtsLoansScreen extends ConsumerStatefulWidget {
@@ -61,6 +58,12 @@ class _DebtsLoansScreenState extends ConsumerState<DebtsLoansScreen>
         title: const Text('Debts & Loans'),
         bottom: TabBar(
           controller: _tabController,
+          // The app bar is dark navy, which is also the theme's primary
+          // colour, so the default selected-tab colour is invisible.
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white60,
+          indicatorColor: const Color(0xFF1BC5BD),
+          indicatorWeight: 3,
           tabs: const [
             Tab(icon: Icon(Icons.account_balance), text: 'Institutional Loans'),
             Tab(icon: Icon(Icons.people), text: 'Peer Debts'),
@@ -81,24 +84,11 @@ class _DebtsLoansScreenState extends ConsumerState<DebtsLoansScreen>
 class _LoansTab extends ConsumerWidget {
   const _LoansTab();
 
-  Future<double> _getAccountBalance(
-    AppDatabase db,
-    int accountId,
-    int walletId,
-  ) async {
-    final accounts = await (db.select(
-      db.accounts,
-    )..where((a) => a.walletId.equals(walletId))).get();
-    final account = accounts.firstWhere((a) => a.id == accountId);
-    return await db.accountDao.getBalanceForAccount(account);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final loansAsync = ref.watch(loansStreamProvider);
     final currencyFormatter = ref.watch(currencyFormatProvider);
-    final db = ref.watch(databaseProvider);
-    final walletId = ref.watch(currentWalletIdProvider);
+    final repository = ref.watch(debtsRepositoryProvider);
 
     return Scaffold(
       body: loansAsync.when(
@@ -141,7 +131,7 @@ class _LoansTab extends ConsumerWidget {
                 const SizedBox(height: 8),
                 ...activeLoans.map((loan) {
                   return FutureBuilder<double>(
-                    future: _getAccountBalance(db, loan.accountId, walletId),
+                    future: repository.getAccountBalance(loan.accountId),
                     builder: (context, snapshot) {
                       final outstanding = snapshot.data ?? loan.principalAmount;
                       final repaid = math.max(
@@ -398,15 +388,7 @@ class _LoansTab extends ConsumerWidget {
           ),
           TextButton(
             onPressed: () async {
-              final db = ref.read(databaseProvider);
-              await (db.update(
-                db.loans,
-              )..where((l) => l.id.equals(loan.id))).write(
-                LoansCompanion(
-                  isActive: const Value(false),
-                  updatedAt: Value(DateTime.now()),
-                ),
-              );
+              await ref.read(debtsRepositoryProvider).closeLoan(loan.id);
               if (context.mounted) Navigator.of(context).pop();
             },
             child: const Text(
@@ -670,53 +652,17 @@ class _AddLoanSheetState extends ConsumerState<_AddLoanSheet> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-
-    final db = ref.read(databaseProvider);
-    final String name = _nameController.text.trim();
-    final double principal = double.parse(_principalController.text);
-    final double rate = double.parse(_rateController.text);
-    final int tenure = int.parse(_tenureController.text);
-
-    // 1. Create a matching Loan Account inside a Transaction
-    await db.transaction(() async {
-      final accId = await db
-          .into(db.accounts)
-          .insert(
-            AccountsCompanion.insert(
-              name: '$name (Loan)',
-              type: AccountType.loan,
-              icon: Icons.account_balance.codePoint,
-              color: 'FFFF5722', // Deep Orange for Loan liability
-              openingBalance: Value(principal),
-              isDefault: const Value(false),
-              updatedAt: Value(DateTime.now()),
-            ),
-          );
-
-      // 2. Insert Loan detail record
-      final nextEmiDate = DateTime(
-        _startDate.year,
-        _startDate.month + 1,
-        _startDate.day,
-      );
-      await db
-          .into(db.loans)
-          .insert(
-            LoansCompanion.insert(
-              name: name,
-              accountId: accId,
-              principalAmount: principal,
-              interestRate: rate,
-              tenureMonths: tenure,
-              startDate: _startDate,
-              nextEmiDate: Value(nextEmiDate),
-              emiAmount: _calculatedEmi,
-              isActive: const Value(true),
-              updatedAt: Value(DateTime.now()),
-            ),
-          );
-    });
-
+    await ref
+        .read(debtsRepositoryProvider)
+        .createLoan(
+          name: _nameController.text.trim(),
+          principal: double.parse(_principalController.text),
+          rate: double.parse(_rateController.text),
+          tenure: int.parse(_tenureController.text),
+          startDate: _startDate,
+          emi: _calculatedEmi,
+          accountIcon: Icons.account_balance.codePoint,
+        );
     if (mounted) Navigator.of(context).pop();
   }
 }
@@ -745,11 +691,7 @@ class _RepaymentDialogState extends ConsumerState<_RepaymentDialog> {
   }
 
   Future<void> _loadAccounts() async {
-    final db = ref.read(databaseProvider);
-    final walletId = ref.read(currentWalletIdProvider);
-    final list = await (db.select(
-      db.accounts,
-    )..where((a) => a.walletId.equals(walletId))).get();
+    final list = await ref.read(debtsRepositoryProvider).getAccounts();
     setState(() {
       // Repayments should come from bank, cash, or credit accounts (not loan accounts themselves)
       _accounts = list.where((a) => a.type != AccountType.loan).toList();
@@ -842,69 +784,13 @@ class _RepaymentDialogState extends ConsumerState<_RepaymentDialog> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate() || _selectedAccount == null) return;
-
-    final db = ref.read(databaseProvider);
-    final double payAmount = double.parse(_amountController.text);
-    final int sourceAccountId = _selectedAccount!.id;
-    final int loanAccountId = widget.loan.accountId;
-
-    // Find the 'Transfer' category
-    final categories = await db.select(db.categories).get();
-    final transferCategory = categories.firstWhere(
-      (c) => c.name.toLowerCase() == 'transfer',
-      orElse: () => categories.first,
-    );
-
-    await db.transaction(() async {
-      // Repayment is logged as a Dual Transfer transaction pair:
-      final String note = 'EMI repayment for: ${widget.loan.name}';
-      final now = DateTime.now();
-
-      // Transaction 1: Expense from source account
-      await db
-          .into(db.transactions)
-          .insert(
-            TransactionsCompanion.insert(
-              amount: payAmount,
-              date: now,
-              note: Value(note),
-              type: TransactionType.expense,
-              categoryId: transferCategory.id,
-              accountId: sourceAccountId,
-              updatedAt: Value(now),
-            ),
-          );
-
-      // Transaction 2: Income (Repayment reducer) to Loan Account
-      await db
-          .into(db.transactions)
-          .insert(
-            TransactionsCompanion.insert(
-              amount: payAmount,
-              date: now,
-              note: Value(note),
-              type: TransactionType.income,
-              categoryId: transferCategory.id,
-              accountId: loanAccountId,
-              updatedAt: Value(now),
-            ),
-          );
-
-      // Update next payment date in Loans table
-      final currentNextEmi = widget.loan.nextEmiDate ?? now;
-      final newNextEmi = DateTime(
-        currentNextEmi.year,
-        currentNextEmi.month + 1,
-        currentNextEmi.day,
-      );
-
-      await (db.update(
-        db.loans,
-      )..where((l) => l.id.equals(widget.loan.id))).write(
-        LoansCompanion(nextEmiDate: Value(newNextEmi), updatedAt: Value(now)),
-      );
-    });
-
+    await ref
+        .read(debtsRepositoryProvider)
+        .repayLoan(
+          loanId: widget.loan.id,
+          sourceAccountId: _selectedAccount!.id,
+          amount: double.parse(_amountController.text),
+        );
     if (mounted) Navigator.of(context).pop();
   }
 }
@@ -1197,11 +1083,7 @@ class _AddPeerDebtSheetState extends ConsumerState<_AddPeerDebtSheet> {
   }
 
   Future<void> _loadAccounts() async {
-    final db = ref.read(databaseProvider);
-    final walletId = ref.read(currentWalletIdProvider);
-    final list = await (db.select(
-      db.accounts,
-    )..where((a) => a.walletId.equals(walletId))).get();
+    final list = await ref.read(debtsRepositoryProvider).getAccounts();
     setState(() {
       _accounts = list.where((a) => a.type != AccountType.loan).toList();
       if (_accounts.isNotEmpty) {
@@ -1412,66 +1294,16 @@ class _AddPeerDebtSheetState extends ConsumerState<_AddPeerDebtSheet> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-
-    final db = ref.read(databaseProvider);
-    final walletId = ref.read(currentWalletIdProvider);
-    final String name = _nameController.text.trim();
-    final double amount = double.parse(_amountController.text);
-    final String note = _noteController.text.trim();
-
-    await db.transaction(() async {
-      int? transactionId;
-
-      if (_linkAccount && _selectedAccount != null) {
-        // Find the 'Transfer' category as a fallback, or fallback to first category
-        final categories = await db.select(db.categories).get();
-        final transferCategory = categories.firstWhere(
-          (c) => c.name.toLowerCase() == 'transfer',
-          orElse: () => categories.first,
+    await ref
+        .read(debtsRepositoryProvider)
+        .createPeerDebt(
+          name: _nameController.text.trim(),
+          type: _debtType,
+          amount: double.parse(_amountController.text),
+          date: _debtDate,
+          note: _noteController.text.trim(),
+          accountId: _linkAccount ? _selectedAccount?.id : null,
         );
-
-        // Auto log transaction:
-        // Lent: you gave cash -> Expense
-        // Borrowed: you received cash -> Income
-        final txType = _debtType == PeerDebtType.lent
-            ? TransactionType.expense
-            : TransactionType.income;
-        final txNote =
-            '${_debtType == PeerDebtType.lent ? 'Lent to' : 'Borrowed from'} $name ${note.isNotEmpty ? '($note)' : ''}';
-
-        transactionId = await db
-            .into(db.transactions)
-            .insert(
-              TransactionsCompanion.insert(
-                amount: amount,
-                date: _debtDate,
-                note: Value(txNote),
-                type: txType,
-                categoryId: transferCategory.id,
-                accountId: _selectedAccount!.id,
-                updatedAt: Value(DateTime.now()),
-              ),
-            );
-      }
-
-      // Create Peer Debt entry
-      await db
-          .into(db.peerDebts)
-          .insert(
-            PeerDebtsCompanion.insert(
-              walletId: walletId,
-              personName: name,
-              type: _debtType,
-              amount: amount,
-              note: Value(note.isNotEmpty ? note : null),
-              date: _debtDate,
-              isSettled: const Value(false),
-              transactionId: Value(transactionId),
-              updatedAt: Value(DateTime.now()),
-            ),
-          );
-    });
-
     if (mounted) Navigator.of(context).pop();
   }
 }
@@ -1498,11 +1330,7 @@ class _SettlePeerDebtDialogState extends ConsumerState<_SettlePeerDebtDialog> {
   }
 
   Future<void> _loadAccounts() async {
-    final db = ref.read(databaseProvider);
-    final walletId = ref.read(currentWalletIdProvider);
-    final list = await (db.select(
-      db.accounts,
-    )..where((a) => a.walletId.equals(walletId))).get();
+    final list = await ref.read(debtsRepositoryProvider).getAccounts();
     setState(() {
       _accounts = list.where((a) => a.type != AccountType.loan).toList();
       if (_accounts.isNotEmpty) {
@@ -1587,48 +1415,12 @@ class _SettlePeerDebtDialogState extends ConsumerState<_SettlePeerDebtDialog> {
   }
 
   Future<void> _submit() async {
-    final db = ref.read(databaseProvider);
-    final now = DateTime.now();
-
-    await db.transaction(() async {
-      if (_linkAccount && _selectedAccount != null) {
-        // Original Lent -> Settlement is Income (getting money back)
-        // Original Borrowed -> Settlement is Expense (paying money back)
-        final txType = widget.debt.type == PeerDebtType.lent
-            ? TransactionType.income
-            : TransactionType.expense;
-        final note = 'Settlement for peer debt: ${widget.debt.personName}';
-
-        // Find the 'Transfer' category
-        final categories = await db.select(db.categories).get();
-        final transferCategory = categories.firstWhere(
-          (c) => c.name.toLowerCase() == 'transfer',
-          orElse: () => categories.first,
+    await ref
+        .read(debtsRepositoryProvider)
+        .settlePeerDebt(
+          widget.debt.id,
+          accountId: _linkAccount ? _selectedAccount?.id : null,
         );
-
-        await db
-            .into(db.transactions)
-            .insert(
-              TransactionsCompanion.insert(
-                amount: widget.debt.amount,
-                date: now,
-                note: Value(note),
-                type: txType,
-                categoryId: transferCategory.id,
-                accountId: _selectedAccount!.id,
-                updatedAt: Value(now),
-              ),
-            );
-      }
-
-      // Mark debt settled
-      await (db.update(
-        db.peerDebts,
-      )..where((pd) => pd.id.equals(widget.debt.id))).write(
-        PeerDebtsCompanion(isSettled: const Value(true), updatedAt: Value(now)),
-      );
-    });
-
     if (mounted) Navigator.of(context).pop();
   }
 }

@@ -22,6 +22,7 @@ extension CategoryDBMapper on db.Category {
       icon: iconFromCodePoint(icon),
       color: colorFromHex(color),
       isDefault: isDefault,
+      isArchived: isArchived,
       parentId: parentId,
     );
   }
@@ -36,6 +37,7 @@ extension CategoryDomainMapper on domain.Category {
       icon: Value(icon.codePoint),
       color: Value(colorToHex(color)),
       isDefault: Value(isDefault),
+      isArchived: Value(isArchived),
       parentId: Value(parentId),
     );
   }

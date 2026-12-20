@@ -414,6 +414,25 @@ class LastSelectedCategoryIdNotifier extends StateNotifier<int?> {
   }
 }
 
+final lastSelectedTypeIsIncomeProvider =
+    StateNotifierProvider<LastSelectedTypeIsIncomeNotifier, bool>((ref) {
+      final prefs = ref.watch(sharedPreferencesProvider).asData?.value;
+      return LastSelectedTypeIsIncomeNotifier(prefs);
+    });
+
+/// Remembers whether the last transaction entered was income, so the Add
+/// Transaction form reopens on the same Expense/Income choice.
+class LastSelectedTypeIsIncomeNotifier extends StateNotifier<bool> {
+  final SharedPreferences? _prefs;
+  static const _key = 'lastSelectedTypeIsIncome';
+  LastSelectedTypeIsIncomeNotifier(this._prefs)
+    : super(_prefs?.getBool(_key) ?? false);
+  void update(bool isIncome) {
+    _prefs?.setBool(_key, isIncome);
+    state = isIncome;
+  }
+}
+
 final currentWalletIdProvider =
     StateNotifierProvider<CurrentWalletIdNotifier, int>((ref) {
       final prefs = ref.watch(sharedPreferencesProvider).asData?.value;
@@ -427,42 +446,44 @@ class CurrentWalletIdNotifier extends StateNotifier<int> {
   static const _key = 'currentWalletId';
 
   CurrentWalletIdNotifier(this._prefs, [this._walletDao])
-    : super(_prefs?.getInt(_key) ?? 1) {
-    _validateAndRestore();
+    : super(_prefs?.getInt(_key) ?? 0) {
+    // Provider construction cannot surface an unhandled asynchronous error.
+    // Explicit initialization/retry calls below must receive the failure.
+    _validateAndRestore().catchError((Object error, StackTrace stackTrace) {
+      AppLogger.warn('Active wallet revalidation failed', error, stackTrace);
+    });
   }
 
   Future<void> _validateAndRestore({int? actorAccountId}) async {
     if (_walletDao == null) return;
-    try {
-      final storedId = _prefs?.getInt(_key);
-      final validId = await _walletDao.validateActiveWallet(
-        storedId,
-        actorAccountId: actorAccountId,
-      );
-      if (!mounted) return;
-      if (validId != null) {
-        if (state != validId) {
-          state = validId;
-        }
-        await _prefs?.setInt(_key, validId);
-      } else {
-        await _prefs?.remove(_key);
-        if (mounted) state = 0;
+    final storedId = _prefs?.getInt(_key) ?? (state > 0 ? state : null);
+    final validId = actorAccountId == null
+        ? await _walletDao.resolveLocalWalletId(storedId)
+        : await _walletDao.validateActiveWallet(
+            storedId,
+            actorAccountId: actorAccountId,
+          );
+    if (!mounted) return;
+    if (validId != null) {
+      if (state != validId) {
+        state = validId;
       }
-    } on Object catch (error, stackTrace) {
-      // Keep the current wallet on a transient failure (including the database
-      // being closed during teardown); never crash startup.
-      AppLogger.warn('Active wallet revalidation failed', error, stackTrace);
+      await _prefs?.setInt(_key, validId);
+    } else {
+      await _prefs?.remove(_key);
+      if (mounted) state = 0;
     }
   }
 
   Future<bool> selectWallet(int value, {int? actorAccountId}) async {
     final walletDao = _walletDao;
     if (walletDao != null) {
-      final isValid = await walletDao.isWalletValid(
-        value,
-        actorAccountId: actorAccountId,
-      );
+      final isValid = actorAccountId == null
+          ? await walletDao.resolveLocalWalletId(value) == value
+          : await walletDao.isWalletValid(
+              value,
+              actorAccountId: actorAccountId,
+            );
       if (!isValid) {
         // Rejecting the switch preserves the previous valid wallet instead of
         // moving the app into a wallet context the actor cannot access.

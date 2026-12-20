@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide isNull, isNotNull;
@@ -849,7 +850,7 @@ void main() {
               ),
             );
 
-        await database.walletDao.deleteWallet(walletIdA);
+        await deleteWalletAsFixtureOwner(database, walletIdA);
 
         final aSplits = await (database.select(
           database.walletExpenseSplits,

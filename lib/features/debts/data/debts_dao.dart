@@ -25,19 +25,38 @@ class DebtsDao extends DatabaseAccessor<AppDatabase> with _$DebtsDaoMixin {
         .watch();
   }
 
-  Future<int> insertLoan(LoansCompanion companion) {
-    return into(loans).insert(companion);
+  Future<int> insertLoan(LoansCompanion companion, int walletId) {
+    return into(loans).insert(companion.copyWith(walletId: Value(walletId)));
   }
 
-  Future<bool> updateLoan(LoansCompanion companion) {
-    return update(loans).replace(companion);
+  Future<bool> updateLoan(LoansCompanion companion, int walletId) async {
+    if (!companion.id.present) return false;
+    final count =
+        await (update(loans)..where(
+              (l) =>
+                  l.id.equals(companion.id.value) & l.walletId.equals(walletId),
+            ))
+            .write(companion.copyWith(walletId: Value(walletId)));
+    return count > 0;
   }
 
-  Future<int> insertPeerDebt(PeerDebtsCompanion companion) {
-    return into(peerDebts).insert(companion);
+  Future<int> insertPeerDebt(PeerDebtsCompanion companion, int walletId) {
+    return into(
+      peerDebts,
+    ).insert(companion.copyWith(walletId: Value(walletId)));
   }
 
-  Future<bool> updatePeerDebt(PeerDebtsCompanion companion) {
-    return update(peerDebts).replace(companion);
+  Future<bool> updatePeerDebt(
+    PeerDebtsCompanion companion,
+    int walletId,
+  ) async {
+    if (!companion.id.present) return false;
+    final count =
+        await (update(peerDebts)..where(
+              (d) =>
+                  d.id.equals(companion.id.value) & d.walletId.equals(walletId),
+            ))
+            .write(companion.copyWith(walletId: Value(walletId)));
+    return count > 0;
   }
 }

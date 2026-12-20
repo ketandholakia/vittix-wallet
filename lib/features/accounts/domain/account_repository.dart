@@ -1,8 +1,15 @@
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
 
 abstract class AccountRepository {
-  Stream<List<Account>> watchAllAccounts();
-  Stream<List<AccountWithBalance>> watchAccountsWithBalance();
+  /// Active accounts only unless [includeArchived] is true.
+  Stream<List<Account>> watchAllAccounts({bool includeArchived = false});
+  Stream<List<AccountWithBalance>> watchAccountsWithBalance({
+    bool includeArchived = false,
+  });
+
+  /// Hides ([archived] true) or restores an account. Its transactions and
+  /// balance history are kept.
+  Future<void> setAccountArchived(int id, bool archived);
   Future<Account?> getAccountById(int id);
   Future<int> countTransactionsForAccount(int accountId);
   Future<void> addAccount(Account account);

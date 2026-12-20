@@ -300,7 +300,8 @@ class TransactionDao extends DatabaseAccessor<AppDatabase>
         transactions.type.equalsValue(TransactionType.income) &
             transactions.date.isBiggerOrEqualValue(firstDay) &
             transactions.date.isSmallerThanValue(nextMonthStart) &
-            transactions.transferGroupId.isNull(),
+            transactions.transferGroupId.isNull() &
+            transactions.refundOfId.isNull(),
       );
     if (walletId != null) {
       incomeQuery.where(transactions.walletId.equals(walletId));
@@ -313,17 +314,92 @@ class TransactionDao extends DatabaseAccessor<AppDatabase>
         transactions.type.equalsValue(TransactionType.expense) &
             transactions.date.isBiggerOrEqualValue(firstDay) &
             transactions.date.isSmallerThanValue(nextMonthStart) &
-            transactions.transferGroupId.isNull(),
+            transactions.transferGroupId.isNull() &
+            transactions.refundOfId.isNull(),
       );
     if (walletId != null) {
       expenseQuery.where(transactions.walletId.equals(walletId));
     }
     final expenseRow = await expenseQuery.getSingle();
 
+    // Refunds net against what they refund: an incoming refund of an expense
+    // lowers expense, an outgoing refund of income lowers income.
+    final refundQuery = select(transactions)
+      ..where(
+        (t) =>
+            t.refundOfId.isNotNull() &
+            t.transferGroupId.isNull() &
+            t.date.isBiggerOrEqualValue(firstDay) &
+            t.date.isSmallerThanValue(nextMonthStart),
+      );
+    if (walletId != null) {
+      refundQuery.where((t) => t.walletId.equals(walletId));
+    }
+    var incomeMinor = incomeRow.read(incomeSum) ?? 0;
+    var expenseMinor = expenseRow.read(expenseSum) ?? 0;
+    for (final refund in await refundQuery.get()) {
+      final minor = Money.toMinorUnits(refund.amount);
+      if (refund.type == TransactionType.income) {
+        expenseMinor -= minor;
+      } else {
+        incomeMinor -= minor;
+      }
+    }
+
     return MonthlySummaryTotals(
       // Summed in SQL as exact minor units, converted once at the boundary.
-      totalIncome: Money.toMajorUnits(incomeRow.read(incomeSum) ?? 0),
-      totalExpense: Money.toMajorUnits(expenseRow.read(expenseSum) ?? 0),
+      totalIncome: Money.toMajorUnits(incomeMinor),
+      totalExpense: Money.toMajorUnits(expenseMinor),
     );
+  }
+
+  /// Total already refunded against [originalId], in major units.
+  Future<double> getRefundedAmount(int originalId, [int? walletId]) async {
+    final sum = transactions.amount.sum();
+    final query = selectOnly(transactions)
+      ..addColumns([sum])
+      ..where(transactions.refundOfId.equals(originalId));
+    if (walletId != null) {
+      query.where(transactions.walletId.equals(walletId));
+    }
+    final row = await query.getSingle();
+    return Money.toMajorUnits(row.read(sum) ?? 0);
+  }
+
+  /// Deletes several transactions in one statement, scoped to [walletId].
+  Future<int> deleteTransactions(Iterable<int> ids, [int? walletId]) {
+    final list = ids.toList(growable: false);
+    if (list.isEmpty) return Future<int>.value(0);
+    return (delete(transactions)..where(
+          (t) =>
+              t.id.isIn(list) &
+              (walletId == null
+                  ? const Constant(true)
+                  : t.walletId.equals(walletId)),
+        ))
+        .go();
+  }
+
+  /// Moves several transactions to [categoryId], scoped to [walletId].
+  Future<int> recategorizeTransactions(
+    Iterable<int> ids,
+    int categoryId, [
+    int? walletId,
+  ]) {
+    final list = ids.toList(growable: false);
+    if (list.isEmpty) return Future<int>.value(0);
+    return (update(transactions)..where(
+          (t) =>
+              t.id.isIn(list) &
+              (walletId == null
+                  ? const Constant(true)
+                  : t.walletId.equals(walletId)),
+        ))
+        .write(
+          TransactionsCompanion(
+            categoryId: Value(categoryId),
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
   }
 }

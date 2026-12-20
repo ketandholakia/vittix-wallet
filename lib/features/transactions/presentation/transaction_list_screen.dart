@@ -41,6 +41,197 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
   double? _filterMinAmount;
   double? _filterMaxAmount;
 
+  // Multi-select state. Transfers are never selectable: deleting or moving a
+  // single leg would unbalance the pair.
+  final Set<int> _selectedIds = <int>{};
+  bool get _selecting => _selectedIds.isNotEmpty;
+
+  // Latest month snapshot, so toolbar actions can resolve selected ids.
+  List<domain.Transaction> _loaded = const [];
+
+  void _toggleSelected(domain.Transaction tx) {
+    setState(() {
+      if (!_selectedIds.remove(tx.id)) _selectedIds.add(tx.id);
+    });
+  }
+
+  void _clearSelection() => setState(_selectedIds.clear);
+
+  bool _isTransfer(domain.Transaction tx) =>
+      tx.note != null && tx.note!.startsWith('[Transfer]');
+
+  Future<void> _deleteSelected() async {
+    final count = _selectedIds.length;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete $count transaction${count == 1 ? '' : 's'}?'),
+        content: const Text('This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              'Delete',
+              style: TextStyle(
+                color: Theme.of(dialogContext).colorScheme.error,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final removed = await ref
+          .read(deleteTransactionsUseCaseProvider)
+          .call(_selectedIds.toList());
+      if (!mounted) return;
+      _clearSelection();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Deleted $removed transaction(s)')),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not delete: $error')));
+    }
+  }
+
+  Future<void> _recategorizeSelected() async {
+    final categories = await ref
+        .read(watchAllCategoriesUseCaseProvider)
+        .call()
+        .first;
+    if (!mounted) return;
+    final target = await showDialog<Category>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Move to category'),
+        children: [
+          for (final c in categories)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(dialogContext).pop(c),
+              child: Row(
+                children: [
+                  Icon(c.icon, color: c.color, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(c.name)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (target == null || !mounted) return;
+    try {
+      final changed = await ref
+          .read(recategorizeTransactionsUseCaseProvider)
+          .call(_selectedIds.toList(), target);
+      if (!mounted) return;
+      _clearSelection();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Moved $changed transaction(s) to "${target.name}"'),
+        ),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not move: $error')));
+    }
+  }
+
+  Future<void> _refundSelected() async {
+    final original = _loaded.firstWhere((t) => t.id == _selectedIds.single);
+    final useCase = ref.read(refundTransactionUseCaseProvider);
+    final refundable = await useCase.refundable(original);
+    if (!mounted) return;
+    if (original.refundOfId != null || refundable <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nothing left to refund here.')),
+      );
+      return;
+    }
+    final amountController = TextEditingController(
+      text: refundable.toStringAsFixed(2),
+    );
+    final noteController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Refund'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: amountController,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Refund amount',
+                  helperText: 'Up to ${refundable.toStringAsFixed(2)}',
+                ),
+                validator: (v) {
+                  final n = double.tryParse(v?.trim() ?? '');
+                  if (n == null || n <= 0) return 'Enter an amount';
+                  if (n > refundable + 0.005) return 'More than refundable';
+                  return null;
+                },
+              ),
+              TextFormField(
+                controller: noteController,
+                decoration: const InputDecoration(labelText: 'Note (optional)'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.of(dialogContext).pop(true);
+              }
+            },
+            child: const Text('Refund'),
+          ),
+        ],
+      ),
+    );
+    final amount = double.tryParse(amountController.text.trim());
+    final note = noteController.text;
+    amountController.dispose();
+    noteController.dispose();
+    if (ok != true || amount == null || !mounted) return;
+    try {
+      await useCase.call(original, amount: amount, note: note);
+      if (!mounted) return;
+      _clearSelection();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Refund recorded')));
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not refund: $error')));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +253,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
         _selectedMonth.month - 1,
         1,
       );
+      _selectedIds.clear(); // selection is per month
       // Clear date range on month change
       _filterStartDate = null;
       _filterEndDate = null;
@@ -79,6 +271,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     if (nextMonth.isAfter(DateTime(now.year, now.month + 1, 0))) return;
     setState(() {
       _selectedMonth = nextMonth;
+      _selectedIds.clear(); // selection is per month
       // Clear date range on month change
       _filterStartDate = null;
       _filterEndDate = null;
@@ -268,7 +461,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
                     StreamBuilder<List<Category>>(
                       stream: ref
                           .watch(watchAllCategoriesUseCaseProvider)
-                          .call(),
+                          .call(includeArchived: true),
                       builder: (context, snapshot) {
                         final rawCategories = snapshot.data ?? [];
                         // Flatten categories hierarchically
@@ -368,7 +561,9 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
 
                     // Account
                     StreamBuilder<List<Account>>(
-                      stream: ref.watch(watchAllAccountsUseCaseProvider).call(),
+                      stream: ref
+                          .watch(watchAllAccountsUseCaseProvider)
+                          .call(includeArchived: true),
                       builder: (context, snapshot) {
                         final list = snapshot.data ?? [];
                         return Column(
@@ -581,48 +776,72 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
 
     return Scaffold(
       drawer: const AppDrawer(),
-      appBar: AppBar(
-        title: _isSearching
-            ? TextField(
-                controller: _searchController,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'Search by note or category...',
-                  border: InputBorder.none,
+      appBar: _selecting
+          ? AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Cancel selection',
+                onPressed: _clearSelection,
+              ),
+              title: Text('${_selectedIds.length} selected'),
+              actions: [
+                if (_selectedIds.length == 1)
+                  IconButton(
+                    icon: const Icon(Icons.undo),
+                    tooltip: 'Refund',
+                    onPressed: _refundSelected,
+                  ),
+                IconButton(
+                  icon: const Icon(Icons.category_outlined),
+                  tooltip: 'Move to category',
+                  onPressed: _recategorizeSelected,
                 ),
-                onChanged: (value) {
-                  setState(() => _searchQuery = value);
-                },
-              )
-            : const Text('Transactions'),
-        actions: [
-          IconButton(
-            icon: Icon(_isSearching ? Icons.close : Icons.search),
-            onPressed: () {
-              setState(() {
-                if (_isSearching) {
-                  _isSearching = false;
-                  _searchQuery = '';
-                  _searchController.clear();
-                } else {
-                  _isSearching = true;
-                }
-              });
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.filter_list),
-            tooltip: 'Filter options',
-            onPressed: _showFilterBottomSheet,
-          ),
-          if (_hasActiveFilters)
-            IconButton(
-              icon: const Icon(Icons.filter_alt_off),
-              tooltip: 'Clear all filters',
-              onPressed: _clearAllFilters,
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'Delete',
+                  onPressed: _deleteSelected,
+                ),
+              ],
+            )
+          : AppBar(
+              title: _isSearching
+                  ? TextField(
+                      controller: _searchController,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        hintText: 'Search by note or category...',
+                        border: InputBorder.none,
+                      ),
+                      onChanged: (value) {
+                        setState(() => _searchQuery = value);
+                      },
+                    )
+                  : const Text('Transactions'),
+              actions: [
+                IconButton(
+                  icon: Icon(_isSearching ? Icons.close : Icons.search),
+                  onPressed: () {
+                    setState(() {
+                      if (_isSearching) {
+                        _isSearching = false;
+                        _searchQuery = '';
+                        _searchController.clear();
+                      } else {
+                        _isSearching = true;
+                      }
+                    });
+                  },
+                ),
+                // Filtering is opened from the "Filters" chip below the summary;
+                // only the clear action lives here, and only when filters are on.
+                if (_hasActiveFilters)
+                  IconButton(
+                    icon: const Icon(Icons.filter_alt_off),
+                    tooltip: 'Clear all filters',
+                    onPressed: _clearAllFilters,
+                  ),
+              ],
             ),
-        ],
-      ),
       body: StreamBuilder<List<domain.Transaction>>(
         stream: monthlyTransactionsStream,
         builder: (context, snapshot) {
@@ -635,6 +854,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
           }
 
           final transactions = snapshot.data!;
+          _loaded = transactions;
           final currencyFormat = ref.watch(currencyFormatProvider);
           final filteredTransactions = _applyFilters(transactions);
 
@@ -849,8 +1069,15 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
                             ),
                           ),
                         ),
-                        itemBuilder: (context, tx) =>
-                            TransactionListItem(transaction: tx),
+                        itemBuilder: (context, tx) => TransactionListItem(
+                          transaction: tx,
+                          selectionMode: _selecting,
+                          selected: _selectedIds.contains(tx.id),
+                          onLongPress: _isTransfer(tx)
+                              ? null
+                              : () => _toggleSelected(tx),
+                          onToggleSelected: () => _toggleSelected(tx),
+                        ),
                         useStickyGroupSeparators: false,
                         order: GroupedListOrder.DESC,
                       ),

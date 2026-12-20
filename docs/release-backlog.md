@@ -84,3 +84,60 @@ Effort: **S** ≈ hours, **M** ≈ 1-3 days, **L** ≈ 1-2 weeks+.
 - Users table + UserDao (A7 step 1) - with 7 tests.
 - A7 bridge column: WalletMembers.userId (additive, no call sites migrated yet).
 - Full suite 375 pass / 1 pre-existing failure.
+
+---
+
+## Technical debt register — M1.4A independent owner review (all DEFERRED)
+
+Recorded 2026-11-12. Origin: **M1.4A Independent Owner Review** (read-only,
+verdict PASS, no Critical/High/Medium findings; eight Low-severity deferred
+observations below). Related milestone status: `docs/architecture/M1_MILESTONE_STATUS.md`.
+Do not mark these resolved; do not implement them as part of another task.
+
+### TD-M1-4A-01 — Verify screen RandomAccessFile cleanup
+- **Severity:** Low. **Status:** DEFERRED.
+- **Location:** `lib/features/backup_recovery/presentation/verify_backup_screen.dart:56`
+- **Observation:** `file.openSync().readSync(10)` leaves the `RandomAccessFile` handle open (never closed).
+- **Future action:** close the handle reliably (`try/finally`) or use an asynchronous header read; consider the same 16-byte async approach as `RestoreBackupScreen`; test cleanup behavior, especially on Windows.
+
+### TD-M1-4A-02 — Share failure artifact discoverability
+- **Severity:** Low. **Status:** DEFERRED.
+- **Location:** `lib/features/backup_recovery/presentation/create_backup_screen.dart:100–103`
+- **Observation:** if sharing fails after backup publication, the user is told creation succeeded but is not told where the encrypted artifact is located.
+- **Future action:** provide a safe, understandable recovery path; surface the published artifact location or an alternative export action; never expose passwords, keys or sensitive filesystem information.
+
+### TD-M1-4A-03 — Restore format detection exception coverage
+- **Severity:** Low. **Status:** DEFERRED.
+- **Location:** `lib/features/backup_recovery/presentation/restore_backup_screen.dart:122–126`
+- **Observation:** `_detectFormat` catches `FileSystemException` and `FormatException` only; other error types may escape.
+- **Future action:** review the complete exception boundary; unexpected picker/stream errors should produce safe user-facing feedback; avoid swallowing programming errors without diagnostic evidence.
+
+### TD-M1-4A-04 — Typed recovery-required condition
+- **Severity:** Low. **Status:** DEFERRED.
+- **Location:** `lib/features/backup_recovery/presentation/restore_backup_screen.dart:417`
+- **Observation:** the "Return to app" button is gated by the brittle string match `contains('cannot be proved')`.
+- **Future action:** replace string-based control flow with a typed result or explicit recovery-required flag; preserve existing user-facing behavior.
+
+### TD-M1-4A-05 — Verify dialog duplicate picker invocation
+- **Severity:** Low. **Status:** DEFERRED.
+- **Location:** `lib/features/backup_recovery/presentation/verify_backup_screen.dart`
+- **Observation:** while the password dialog is open, the underlying file-picker button remains enabled; another dialog may be stacked.
+- **Future action:** evaluate disabling the picker while a password dialog is open; add a regression test for repeated taps; preserve the existing active-verification guard.
+
+### TD-M1-4A-06 — Restore progress-stage integration
+- **Severity:** Low. **Status:** DEFERRED.
+- **Location:** restore UI and controller integration.
+- **Observation:** the restore screen uses only `preparing` and `cleaningUp` stages; coordinator stage callbacks are not wired into the screen, leaving several enum messages unused.
+- **Future action:** either connect real coordinator stage callbacks to the UI or remove the unused stage messages; never fabricate percentages or claim unmeasurable progress.
+
+### TD-M1-4A-07 — Test temporary-directory cleanup
+- **Severity:** Low. **Status:** DEFERRED.
+- **Location:** `test/features/backup_recovery/`
+- **Observation:** some new test files create temp directories via `Directory.systemTemp.createTemp` in `setUpAll` without deleting them.
+- **Future action:** add reliable teardown cleanup that also runs on test failure; do not introduce flaky shared-directory behavior.
+
+### TD-M1-4A-08 — Password controller clearing after failure
+- **Severity:** Low. **Status:** DEFERRED.
+- **Location:** Create and Restore Backup screens.
+- **Observation:** passwords remain in `TextEditingController` instances after failed operations until screen disposal.
+- **Future action:** review whether password fields should be cleared after authentication/operation failure; preserve the VITTIXENC2 identity-normalization contract; avoid clearing input in ways that make legitimate retry confusing.

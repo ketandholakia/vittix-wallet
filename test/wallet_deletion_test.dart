@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide isNull, isNotNull;
@@ -65,7 +66,7 @@ void main() {
 
   group('P0-3 Wallet Deletion Cleanup Completeness Tests', () {
     test('Test 1 — Empty Wallet Deletion', () async {
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       final wallet = await (database.select(
         database.wallets,
@@ -94,7 +95,7 @@ void main() {
         1,
       );
 
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       final txs = await (database.select(
         database.transactions,
@@ -119,7 +120,7 @@ void main() {
         1,
       );
 
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       expect(
         (await database.budgetDao.getBudgetsForWallet(walletIdA)).isEmpty,
@@ -171,7 +172,7 @@ void main() {
             ),
           );
 
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       final goals = await (database.select(
         database.walletGoals,
@@ -221,7 +222,7 @@ void main() {
             ),
           );
 
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       final allowances = await (database.select(
         database.walletAllowances,
@@ -279,7 +280,7 @@ void main() {
             ),
           );
 
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       final splits = await (database.select(
         database.walletExpenseSplits,
@@ -338,7 +339,7 @@ void main() {
             WalletNotificationPreferencesCompanion.insert(walletId: walletIdA),
           );
 
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       final bills = await (database.select(
         database.walletBills,
@@ -381,7 +382,7 @@ void main() {
             ),
           );
 
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       final members = await (database.select(
         database.walletMembers,
@@ -444,7 +445,7 @@ void main() {
           );
 
       // Delete Wallet A
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       // Verify Wallet A and its records are deleted
       expect(
@@ -741,7 +742,7 @@ void main() {
             );
 
         // Perform wallet deletion
-        await database.walletDao.deleteWallet(walletIdA);
+        await deleteWalletAsFixtureOwner(database, walletIdA);
 
         // Directly query database to confirm 0 records remaining for all wallet-owned tables
         expect(
@@ -1034,7 +1035,7 @@ void main() {
           );
 
       // Perform atomic delete
-      await database.walletDao.deleteWallet(walletIdA);
+      await deleteWalletAsFixtureOwner(database, walletIdA);
 
       // Verify atomic completion
       final count =

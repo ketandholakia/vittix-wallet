@@ -1,13 +1,19 @@
+import 'package:vittix_wallet/core/database/database_provider.dart';
+import 'package:vittix_wallet/features/recurring/data/recurring_generation_service.dart';
 import 'package:vittix_wallet/core/providers/repository_providers.dart';
 import 'package:vittix_wallet/core/providers/notification_provider.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:vittix_wallet/features/accounts/domain/usecases/add_account.dart';
+import 'package:vittix_wallet/features/transactions/domain/usecases/transaction_batch_actions.dart';
+import 'package:vittix_wallet/features/accounts/domain/usecases/adjust_account_balance.dart';
 import 'package:vittix_wallet/features/accounts/domain/usecases/delete_account.dart';
+import 'package:vittix_wallet/features/accounts/domain/usecases/set_account_archived.dart';
 import 'package:vittix_wallet/features/accounts/domain/usecases/update_account.dart';
 import 'package:vittix_wallet/features/accounts/domain/usecases/watch_accounts_with_balance.dart';
 import 'package:vittix_wallet/features/accounts/domain/usecases/watch_all_accounts.dart';
 import 'package:vittix_wallet/domain/usecases/category/add_category.dart';
 import 'package:vittix_wallet/domain/usecases/category/delete_category.dart';
+import 'package:vittix_wallet/domain/usecases/category/set_category_archived.dart';
 import 'package:vittix_wallet/domain/usecases/category/update_category.dart';
 import 'package:vittix_wallet/domain/usecases/category/watch_all_categories.dart';
 import 'package:vittix_wallet/features/transactions/domain/usecases/add_transfer.dart';
@@ -29,6 +35,10 @@ import 'package:vittix_wallet/domain/usecases/recurring/process_recurring_transa
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // --- Category Use Cases ---
+
+final setCategoryArchivedUseCaseProvider = Provider<SetCategoryArchived>((ref) {
+  return SetCategoryArchived(ref.watch(categoryRepositoryProvider));
+});
 
 final watchAllCategoriesUseCaseProvider = Provider<WatchAllCategories>((ref) {
   final repo = ref.watch(categoryRepositoryProvider);
@@ -79,11 +89,33 @@ final addTransferUseCaseProvider = Provider<AddTransfer>((ref) {
   return AddTransfer(ref.watch(transactionRepositoryProvider));
 });
 
+final adjustAccountBalanceUseCaseProvider = Provider<AdjustAccountBalance>((
+  ref,
+) {
+  return AdjustAccountBalance(
+    ref.watch(transactionRepositoryProvider),
+    ref.watch(categoryRepositoryProvider),
+  );
+});
+
 final updateTransactionUseCaseProvider = Provider<UpdateTransaction>((ref) {
   return UpdateTransaction(
     ref.watch(transactionRepositoryProvider),
     ref.watch(checkBudgetThresholdsUseCaseProvider),
   );
+});
+
+final deleteTransactionsUseCaseProvider = Provider<DeleteTransactions>((ref) {
+  return DeleteTransactions(ref.watch(transactionRepositoryProvider));
+});
+
+final recategorizeTransactionsUseCaseProvider =
+    Provider<RecategorizeTransactions>((ref) {
+      return RecategorizeTransactions(ref.watch(transactionRepositoryProvider));
+    });
+
+final refundTransactionUseCaseProvider = Provider<RefundTransaction>((ref) {
+  return RefundTransaction(ref.watch(transactionRepositoryProvider));
 });
 
 final deleteTransactionUseCaseProvider = Provider<DeleteTransaction>((ref) {
@@ -151,6 +183,10 @@ final updateAccountUseCaseProvider = Provider<UpdateAccount>((ref) {
   return UpdateAccount(ref.watch(accountRepositoryProvider));
 });
 
+final setAccountArchivedUseCaseProvider = Provider<SetAccountArchived>((ref) {
+  return SetAccountArchived(ref.watch(accountRepositoryProvider));
+});
+
 final deleteAccountUseCaseProvider = Provider<DeleteAccount>((ref) {
   return DeleteAccount(ref.watch(accountRepositoryProvider));
 });
@@ -172,8 +208,10 @@ final deleteRecurringUseCaseProvider = Provider<DeleteRecurring>((ref) {
 final processRecurringTransactionsUseCaseProvider =
     Provider<ProcessRecurringTransactions>((ref) {
       return ProcessRecurringTransactions(
-        ref.watch(recurringTransactionRepositoryProvider),
-        ref.watch(addTransactionUseCaseProvider),
+        RecurringGenerationService(
+          ref.watch(databaseProvider),
+          ref.watch(currentWalletIdProvider),
+        ),
         ref.watch(notificationServiceProvider),
       );
     });

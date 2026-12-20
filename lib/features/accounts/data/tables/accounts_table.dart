@@ -16,6 +16,8 @@ class Accounts extends Table {
   IntColumn get openingBalance =>
       integer().map(const MoneyConverter()).withDefault(const Constant(0))();
   BoolColumn get isDefault => boolean().withDefault(const Constant(false))();
+  BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
+  TextColumn get groupName => text().nullable().withLength(min: 1, max: 50)();
   DateTimeColumn get updatedAt =>
       dateTime().clientDefault(() => DateTime.now())();
 }

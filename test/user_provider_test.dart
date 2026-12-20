@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide
@@ -57,7 +58,8 @@ void main() {
     final userId = await db.userDao.insertUser(
       const UsersCompanion(displayName: Value('Asha')),
     );
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: accountId,
@@ -70,7 +72,8 @@ void main() {
   });
 
   test('returns null for a legacy membership with no user identity', () async {
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: accountId,
@@ -93,7 +96,8 @@ void main() {
     final userId = await db.userDao.insertUser(
       const UsersCompanion(displayName: Value('Asha')),
     );
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: accountId,
@@ -115,7 +119,8 @@ void main() {
     );
 
     // Reuse the same account id in a different wallet.
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: otherWallet,
         accountId: accountId,

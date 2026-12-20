@@ -48,6 +48,7 @@ import 'package:vittix_wallet/features/transactions/data/tables/payees_table.dar
 import 'package:vittix_wallet/features/transactions/data/tables/recurring_transactions_table.dart';
 import 'package:vittix_wallet/features/transactions/data/tables/sms_import_metrics_table.dart';
 import 'package:vittix_wallet/features/transactions/data/tables/tags_table.dart';
+import 'package:vittix_wallet/features/transactions/data/tables/transaction_templates_table.dart';
 import 'package:vittix_wallet/features/transactions/data/tables/transactions_table.dart';
 import 'package:vittix_wallet/features/transactions/data/tables/unrecognized_sms_table.dart';
 import 'package:vittix_wallet/features/debts/data/debts_dao.dart';
@@ -64,6 +65,7 @@ part 'daos/bill_dao.dart';
 part 'daos/category_dao.dart';
 part 'daos/account_dao.dart';
 part 'daos/transaction_dao.dart';
+part 'daos/transaction_template_dao.dart';
 part 'daos/budget_dao.dart';
 part 'daos/recurring_transaction_dao.dart';
 part 'daos/goal_dao.dart';
@@ -116,7 +118,7 @@ class InvalidActiveWalletException implements Exception {
 
 /// Schema version this build understands. Shared with backup validation and
 /// the recovery screen, which must not import a database instance.
-const int kCurrentSchemaVersion = 19;
+const int kCurrentSchemaVersion = 23;
 
 /// Money columns that must be stored as integer minor units.
 ///
@@ -132,6 +134,7 @@ const Map<String, List<String>> kMoneyColumns = {
   'peer_debts': ['amount'],
   'loans': ['principal_amount', 'emi_amount'],
   'wallet_bills': ['amount'],
+  'transaction_templates': ['amount'],
   'wallet_settlements': ['amount'],
   'wallet_allowances': ['amount'],
   'wallet_allowance_payments': ['amount'],
@@ -188,6 +191,7 @@ const Map<String, String> kTombstonedTables = {
     SmsImportMetrics,
     Tags,
     Transactions,
+    TransactionTemplates,
     UnrecognizedSmsEntries,
     WalletActivities,
     Users,
@@ -206,6 +210,7 @@ const Map<String, String> kTombstonedTables = {
     GoalDao,
     BillDao,
     PayeeDao,
+    TransactionTemplateDao,
     SmsParsingDao,
     SmsImportMetricsDao,
     UserDao,

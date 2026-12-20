@@ -47,7 +47,7 @@ class AccountRepositoryImpl implements AccountRepository {
   @override
   Future<void> addAccount(Account account) async {
     if (walletId != null) {
-      await _walletDao?.checkPermission(
+      await _auditDao.checkPermission(
         walletId: walletId!,
         permissionCheck: (s, r) => s.canManageAccounts(r),
         actorAccountId: actorAccountId,
@@ -79,7 +79,7 @@ class AccountRepositoryImpl implements AccountRepository {
   @override
   Future<void> deleteAccount(int id) async {
     if (walletId != null) {
-      await _walletDao?.checkPermission(
+      await _auditDao.checkPermission(
         walletId: walletId!,
         permissionCheck: (s, r) => s.canManageAccounts(r),
         actorAccountId: actorAccountId,
@@ -116,7 +116,7 @@ class AccountRepositoryImpl implements AccountRepository {
       );
     }
     if (walletId != null) {
-      await _walletDao?.checkPermission(
+      await _auditDao.checkPermission(
         walletId: walletId!,
         permissionCheck: (s, r) => s.canManageAccounts(r),
         actorAccountId: actorAccountId,
@@ -167,7 +167,7 @@ class AccountRepositoryImpl implements AccountRepository {
   @override
   Future<void> updateAccount(Account account) async {
     if (walletId != null) {
-      await _walletDao?.checkPermission(
+      await _auditDao.checkPermission(
         walletId: walletId!,
         permissionCheck: (s, r) => s.canManageAccounts(r),
         actorAccountId: actorAccountId,
@@ -192,15 +192,43 @@ class AccountRepositoryImpl implements AccountRepository {
   }
 
   @override
-  Stream<List<Account>> watchAllAccounts() {
+  Future<void> setAccountArchived(int id, bool archived) async {
+    if (walletId != null) {
+      await _auditDao.checkPermission(
+        walletId: walletId!,
+        permissionCheck: (s, r) => s.canManageAccounts(r),
+        actorAccountId: actorAccountId,
+        actionName: 'manage accounts',
+      );
+    }
+    final database = _accountDao.attachedDatabase;
+    await database.transaction(() async {
+      final changed = await _accountDao.setArchived(id, archived, walletId);
+      if (changed && walletId != null) {
+        final row = await _accountDao.getAccountById(id, walletId);
+        await _insertAuditEvent(
+          action: archived ? 'ACCOUNT_ARCHIVED' : 'ACCOUNT_RESTORED',
+          entityId: id,
+          entityUuid: row?.uuid,
+        );
+      }
+    });
+  }
+
+  @override
+  Stream<List<Account>> watchAllAccounts({bool includeArchived = false}) {
     return _accountDao
-        .watchAllAccounts(walletId)
+        .watchAllAccounts(walletId, includeArchived)
         .map((accounts) => accounts.map((a) => a.toDomain()).toList());
   }
 
   @override
-  Stream<List<AccountWithBalance>> watchAccountsWithBalance() {
-    return watchAllAccounts().asyncMap((accounts) async {
+  Stream<List<AccountWithBalance>> watchAccountsWithBalance({
+    bool includeArchived = false,
+  }) {
+    return watchAllAccounts(includeArchived: includeArchived).asyncMap((
+      accounts,
+    ) async {
       final results = <AccountWithBalance>[];
       for (final account in accounts) {
         final dbAccount = await _accountDao.getAccountById(

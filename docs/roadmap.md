@@ -1,6 +1,16 @@
 # Roadmap
 
+Verified on 2026-12-08, Flutter 3.44.0 stable / Dart 3.12.0: focused results below are from this review. Older backlog checkmarks preserve historical reports rather than new independent verification.
+
 ## Current milestone
+
+Current correction pass is desktop-verified: startup error/retry handling and exact sync actor-mismatch proof pass the full 650-test suite, analyzer reports no issues and formatter changes 0 of 361 files. The local owner-claim design is explicitly approved. Older gate counts below are historical results; F-04 is separate.
+
+- [x] F-03 source ownership and rollback-file collision guard (19 focused tests pass on 2026-12-08, Flutter 3.44.0; combined validation passes 646 tests)
+- [x] F-02 debt/loan wallet boundary and WalletDao update ownership (7 focused tests pass on 2026-12-08, Flutter 3.44.0; combined validation passes 646 tests)
+- [x] F-01 invitation/sync actor identity and explicit in-place owner setup (local owner-claim design explicitly retained by the user after review)
+- [x] Validate startup error/retry handling and exact owner sync actor-mismatch regression (48 focused tests; final 650 tests pass on 2026-12-08, Flutter 3.44.0)
+- [ ] F-04 existing native edits preserved separately; native tests and policy approval are not established by this review
 
 - [x] Add wallet schema
 - [x] Add wallet membership roles
@@ -114,6 +124,8 @@
 - [x] P2-4 SMS Import Wallet Isolation & Security Hardening (SmsParsingDao strict ownership predicates & RBAC; SMS transaction audit source: 'import' with suppressed actor; raw SMS privacy fix in transaction notes, audit, and sync; stable wallet context & pre-validation in SmsImportScreen; 35 new security/privacy/isolation tests)
 
 ## Next milestone
+
+After the correction gate, review topic-based commit file groups and validate actor selection, in-place owner setup, encrypted restore preservation and wallet 2 debt flows on Android devices. SMS/native validation is separate F-04 work.
 - [x] Finish wallet-aware cleanup on remaining screens and edge cases
 - [x] Harden wallet switching UX
 - [x] Expand wallet-isolation tests for additional reporting paths
@@ -219,24 +231,3 @@
 - [x] `flutter analyze` 0 issues; `flutter test` 444 passing — baseline recorded
   before P2-15 to P2-18. Those four changes were made without a Flutter
   toolchain available, so re-verification is still pending.
-
-## Next milestone
-
-- [ ] Product decision on portable backups (plaintext snapshot inside the
-  passphrase container) versus keeping keystore-bound snapshots
-- [ ] Nextcloud push support and stable wallet UUID identity in sync
-- [ ] Remove the `lib/data/**` + `lib/domain/**` re-export shim layer
-- [ ] Full Dart money API migration to integer minor units (deferred as high
-  risk; storage is already exact)
-- [ ] Wire the no-SMS Gradle property into a CI flavor and verify the merged
-  manifest on device
-- [ ] Upgrade a real v12/v16 database through v19 on device and compare row
-  counts/amounts before and after
-- [ ] Replace the remaining dashboard/settings stub providers with real queries
-- [ ] Make CI blocking: pin the Flutter release that matches `.metadata`
-  revision `559ffa3f`, then set `REPORT_ONLY` to `"false"` in
-  `.github/workflows/ci.yml` once the first validated run is green
-- [ ] Regenerate `pubspec.lock` with a real `flutter pub get` after P2-16
-- [ ] Rename desktop shell artefacts still called `expense_tracker` (Windows,
-  Linux, macOS) and correct the Linux `com.example.expense_tracker`
-  `APPLICATION_ID`; requires those toolchains

@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide
@@ -21,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late AppDatabase db;
   late int walletId;
+  late WalletDao actorDao;
   late Account accountA;
   late Account accountB;
   late Category transferCategory;
@@ -31,6 +33,7 @@ void main() {
     walletId = await db
         .into(db.wallets)
         .insert(const WalletsCompanion(name: Value('Wallet A')));
+    actorDao = await ownerFixtureDao(db, walletId);
 
     final accountIdA = await db
         .into(db.accounts)
@@ -109,7 +112,7 @@ void main() {
   }
 
   TransactionRepositoryImpl repository() =>
-      TransactionRepositoryImpl(db.transactionDao, walletId, db.walletDao);
+      TransactionRepositoryImpl(db.transactionDao, walletId, actorDao);
 
   test('both legs are written with one shared transfer group id', () async {
     await repository().addTransfer(

@@ -11,7 +11,18 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
-                "pullCapturedSms" -> result.success(SmsCaptureStore(this).pullAll())
+                "pullCapturedSms" -> {
+                    if (!SmsCaptureIo.submit {
+                        try {
+                            val items = SmsCaptureStore(applicationContext).pullAll()
+                            runOnUiThread { result.success(items) }
+                        } catch (_: Exception) {
+                            runOnUiThread { result.error("SMS_CAPTURE_FAILED", "Unable to read captured transactions.", null) }
+                        }
+                    }) {
+                        result.error("SMS_CAPTURE_BUSY", "SMS capture is busy. Try again.", null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

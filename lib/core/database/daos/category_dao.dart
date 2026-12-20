@@ -1,14 +1,37 @@
 part of '../app_database.dart';
 
 @DriftAccessor(
-  tables: [Categories, Accounts, Transactions, Budgets, RecurringTransactions],
+  tables: [
+    Categories,
+    Accounts,
+    Transactions,
+    Budgets,
+    RecurringTransactions,
+    TransactionTemplates,
+  ],
 )
 class CategoryDao extends DatabaseAccessor<AppDatabase>
     with _$CategoryDaoMixin {
   CategoryDao(super.db);
 
   // Get All: Returns a stream that automatically updates when the data changes.
-  Stream<List<Category>> watchAllCategories() => select(categories).watch();
+  Stream<List<Category>> watchAllCategories({bool includeArchived = true}) {
+    final query = select(categories);
+    if (!includeArchived) query.where((c) => c.isArchived.equals(false));
+    return query.watch();
+  }
+
+  /// Archives or restores several categories (a subtree) in one statement.
+  Future<int> setArchived(Iterable<int> ids, bool archived) {
+    final list = ids.toList(growable: false);
+    if (list.isEmpty) return Future<int>.value(0);
+    return (update(categories)..where((c) => c.id.isIn(list))).write(
+      CategoriesCompanion(
+        isArchived: Value(archived),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
 
   // Create
   Future<int> insertCategory(Insertable<Category> category) =>
@@ -31,7 +54,13 @@ class CategoryDao extends DatabaseAccessor<AppDatabase>
   Future<int> deleteCategories(Iterable<int> ids) {
     final list = ids.toList(growable: false);
     if (list.isEmpty) return Future<int>.value(0);
-    return (delete(categories)..where((c) => c.id.isIn(list))).go();
+    return transaction(() async {
+      // Templates pointing at a deleted category would dangle.
+      await (delete(
+        transactionTemplates,
+      )..where((t) => t.categoryId.isIn(list))).go();
+      return (delete(categories)..where((c) => c.id.isIn(list))).go();
+    });
   }
 
   /// All categories, unordered. Used to resolve a category subtree.

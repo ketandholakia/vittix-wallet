@@ -1,3 +1,4 @@
+import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide
@@ -44,7 +45,8 @@ void main() {
     );
 
     // Asha is an owner, so she is allowed to create audit events.
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: accountId,
@@ -131,7 +133,8 @@ void main() {
       const UsersCompanion(displayName: Value('Ravi')),
     );
 
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: newAccount,
@@ -172,7 +175,8 @@ void main() {
     final memberUser = await db.userDao.insertUser(
       const UsersCompanion(displayName: Value('Ravi')),
     );
-    final memberId = await db.walletDao.insertMember(
+    final memberId = await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: memberAccount,
@@ -222,7 +226,8 @@ void main() {
     final secondUser = await db.userDao.insertUser(
       const UsersCompanion(displayName: Value('Ravi')),
     );
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: secondAccount,
@@ -262,7 +267,8 @@ void main() {
     final viewerUser = await db.userDao.insertUser(
       const UsersCompanion(displayName: Value('Viewer')),
     );
-    await db.walletDao.insertMember(
+    await seedWalletMember(
+      db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
         accountId: viewerAccount,

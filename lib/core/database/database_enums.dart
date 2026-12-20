@@ -1,4 +1,13 @@
-enum AccountType { bank, cash, creditCard, income, loan }
+enum AccountType {
+  bank,
+  cash,
+  creditCard,
+  income,
+  loan,
+  savings,
+  upi,
+  digitalWallet,
+}
 
 enum FeedbackCategory { bug, improvement, smsParsingIssue }
 

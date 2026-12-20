@@ -14,6 +14,8 @@ extension AccountDBMapper on db.Account {
       color: colorFromHex(color),
       openingBalance: openingBalance,
       isDefault: isDefault,
+      isArchived: isArchived,
+      groupName: groupName,
       // currencyCode: currencyCode,
     );
   }
@@ -29,6 +31,8 @@ extension AccountDomainMapper on domain.Account {
       color: Value(colorToHex(color)),
       openingBalance: Value(openingBalance),
       isDefault: Value(isDefault),
+      isArchived: Value(isArchived),
+      groupName: Value(groupName),
       // currencyCode
     );
   }
