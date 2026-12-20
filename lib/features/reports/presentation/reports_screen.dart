@@ -104,8 +104,7 @@ class ReportsScreen extends ConsumerWidget {
                 data: (s) => s.hasSpending
                     ? [
                         _WhereItWentCard(summary: s),
-                        if (s.insights.isNotEmpty)
-                          _InsightsCard(summary: s),
+                        if (s.insights.isNotEmpty) _InsightsCard(summary: s),
                         const _TrendCard(),
                         _DayByDayCard(summary: s),
                         _AccountsCard(summary: s),
@@ -332,7 +331,9 @@ Future<void> _showMonthPicker(
   DateTime selected,
 ) async {
   final now = monthStart(DateTime.now());
-  final months = [for (var i = 0; i < 24; i++) DateTime(now.year, now.month - i)];
+  final months = [
+    for (var i = 0; i < 24; i++) DateTime(now.year, now.month - i),
+  ];
   final picked = await showModalBottomSheet<DateTime>(
     context: context,
     showDragHandle: true,
@@ -344,9 +345,9 @@ Future<void> _showMonthPicker(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
               'Choose a month',
-              style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(
+                ctx,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
           for (final m in months)
@@ -544,7 +545,9 @@ class _WhereItWentCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cats = summary.categories;
     final top = cats.length <= _shown + 1 ? cats : cats.take(_shown).toList();
-    final rest = cats.length <= _shown + 1 ? <CategoryShare>[] : cats.skip(_shown).toList();
+    final rest = cats.length <= _shown + 1
+        ? <CategoryShare>[]
+        : cats.skip(_shown).toList();
     final restAmount = rest.fold(0.0, (a, c) => a + c.amount);
     final maxShare = cats.isEmpty ? 1.0 : cats.first.share;
     final prevMonth = DateTime(summary.month.year, summary.month.month - 1);
@@ -940,7 +943,9 @@ class _InsightsCard extends ConsumerWidget {
             _InsightRow(
               icon: Icons.event_available_rounded,
               color: _incomeText,
-              title: n == 1 ? '1 day with no spending' : '$n days with no spending',
+              title: n == 1
+                  ? '1 day with no spending'
+                  : '$n days with no spending',
               body: body,
             ),
           );
@@ -1073,8 +1078,9 @@ class _TrendCard extends ConsumerWidget {
                     'Earlier months show here once they have entries. The dark bar is this month.';
               } else {
                 final name = DateFormat.MMMM().format(selected.month);
-                final soFar =
-                    selected.month == monthStart(DateTime.now()) ? ' so far' : '';
+                final soFar = selected.month == monthStart(DateTime.now())
+                    ? ' so far'
+                    : '';
                 final side = selected.amount <= avg ? 'under' : 'over';
                 caption =
                     '$name$soFar is $side your $earlierCount-month average of ${_moneyWhole(ref, avg)}. The dark bar is $name.';
@@ -1118,7 +1124,9 @@ class _TrendCard extends ConsumerWidget {
                               right: 0,
                               // 20 = month label + gap under the bars
                               bottom: 20 + avg * scale,
-                              child: const _DashedLine(color: Color(0xFFF59E0B)),
+                              child: const _DashedLine(
+                                color: Color(0xFFF59E0B),
+                              ),
                             ),
                         ],
                       ),
@@ -1286,14 +1294,20 @@ class _DayByDayCard extends ConsumerWidget {
               : (level == 0 ? empty : _light[level]);
           final fg = level >= 3
               ? Colors.white
-              : (future ? muted : (dark && level == 0 ? Colors.white : const Color(0xFF1E293B)));
+              : (future
+                    ? muted
+                    : (dark && level == 0
+                          ? Colors.white
+                          : const Color(0xFF1E293B)));
           return Container(
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(8),
               border: future
-                  ? Border.all(color: dark ? Colors.white24 : VittixColors.border)
+                  ? Border.all(
+                      color: dark ? Colors.white24 : VittixColors.border,
+                    )
                   : isToday
                   ? Border.all(
                       color: dark ? Colors.white : VittixColors.primaryNavy,
@@ -1618,7 +1632,8 @@ class _EmptyState extends ConsumerWidget {
                 icon: Icons.lightbulb_outline_rounded,
                 color: _incomeText,
                 title: 'Worth knowing',
-                body: 'Plain notes like your biggest expense and no-spend days.',
+                body:
+                    'Plain notes like your biggest expense and no-spend days.',
               ),
               SizedBox(height: 14),
               _InsightRow(

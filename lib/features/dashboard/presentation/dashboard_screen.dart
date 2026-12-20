@@ -156,7 +156,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
               _RecentCard(
                 async: recentAsync,
-                onViewAll: widget.onViewAllTransactions ??
+                onViewAll:
+                    widget.onViewAllTransactions ??
                     () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const TransactionListScreen(),
@@ -378,7 +379,9 @@ class _NetThisMonthChip extends ConsumerWidget {
           child: Text(
             _fmt(ref, net, signed: true),
             style: TextStyle(
-              color: positive ? const Color(0xFF7BE472) : const Color(0xFFFCA5A5),
+              color: positive
+                  ? const Color(0xFF7BE472)
+                  : const Color(0xFFFCA5A5),
               fontWeight: FontWeight.w600,
               fontSize: 14,
             ),
@@ -676,7 +679,9 @@ class _WalletSidebar extends ConsumerWidget {
                       decoration: BoxDecoration(
                         color: theme.colorScheme.surfaceContainerLow,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: theme.colorScheme.outlineVariant),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -754,9 +759,13 @@ class _WalletSidebar extends ConsumerWidget {
                                     label: Text(m.name),
                                     tooltip: '${m.name}, ${m.roleLabel}',
                                     selected: m.memberId == me?.memberId,
-                                    onSelected: (_) => ref
-                                        .read(activeMemberIdProvider.notifier)
-                                        .state = m.memberId,
+                                    onSelected: (_) =>
+                                        ref
+                                            .read(
+                                              activeMemberIdProvider.notifier,
+                                            )
+                                            .state = m
+                                            .memberId,
                                   ),
                               ],
                             ),
@@ -1121,9 +1130,8 @@ class _MonthCard extends ConsumerWidget {
                     daysLeft: daysLeft,
                   ),
             loading: () => const LinearProgressIndicator(),
-            error: (_, _) => _NoBudget(
-              onSet: () => showBudgetFormDialog(context, ref),
-            ),
+            error: (_, _) =>
+                _NoBudget(onSet: () => showBudgetFormDialog(context, ref)),
           ),
         ],
       ),
@@ -1491,10 +1499,7 @@ class _StepRow extends StatelessWidget {
           ),
           if (!step.done && step.action != null)
             primary
-                ? FilledButton(
-                    onPressed: step.onTap,
-                    child: Text(step.action!),
-                  )
+                ? FilledButton(onPressed: step.onTap, child: Text(step.action!))
                 : FilledButton.tonal(
                     onPressed: step.onTap,
                     child: Text(step.action!),
@@ -1633,7 +1638,8 @@ class _TransactionRow extends ConsumerWidget {
     final isExpense = tx.type == domain.TransactionType.expense;
     final title = isTransfer
         ? tx.note!.replaceFirst('[Transfer]', '').trim()
-        : (tx.payee?.name ?? (tx.note?.isNotEmpty == true ? tx.note! : tx.category.name));
+        : (tx.payee?.name ??
+              (tx.note?.isNotEmpty == true ? tx.note! : tx.category.name));
     final subtitle = isTransfer
         ? 'Transfer'
         : '${tx.category.name} · ${tx.account.name}';
@@ -1667,7 +1673,9 @@ class _TransactionRow extends ConsumerWidget {
               child: Icon(
                 isTransfer ? Icons.swap_horiz_rounded : tx.category.icon,
                 size: 20,
-                color: isTransfer ? Colors.blueGrey.shade700 : tx.category.color,
+                color: isTransfer
+                    ? Colors.blueGrey.shade700
+                    : tx.category.color,
               ),
             ),
             const SizedBox(width: 12),
