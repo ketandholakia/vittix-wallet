@@ -219,7 +219,9 @@ void main() {
               CurrentWalletIdNotifier(null)..forceSetStateForTest(walletIdA),
         ),
         isSimulatedSyncProvider.overrideWith(
-          (ref) => IsSimulatedSyncNotifier(null),
+          // Simulated sync is opt-in now (the default is off), so these tests
+          // request it explicitly.
+          (ref) => IsSimulatedSyncNotifier(null)..updateIsSimulatedSync(true),
         ),
         nextcloudUsernameProvider.overrideWith(
           (ref) => NextcloudUsernameNotifier(const MockSecureStorage()),

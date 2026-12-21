@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vittix_wallet/core/database/app_database.dart';
 import 'package:vittix_wallet/features/sync/data/sync_service.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -123,6 +124,10 @@ void main() {
     });
 
     test('Trigger should log deleted budget to deleted_records', () async {
+      // budgets.wallet_id carries a foreign key: create the wallet first.
+      final walletId = await db
+          .into(db.wallets)
+          .insert(const WalletsCompanion(name: Value('Trigger Wallet')));
       final catId = await db
           .into(db.categories)
           .insert(
@@ -139,6 +144,7 @@ void main() {
           .into(db.budgets)
           .insert(
             BudgetsCompanion.insert(
+              walletId: Value(walletId),
               uuid: const Value('budget-uuid-1'),
               amount: 500.0,
               period: '2026-06',
@@ -181,11 +187,17 @@ void main() {
               ),
             );
 
+        // recurring_transactions.wallet_id carries a foreign key.
+        final walletId = await db
+            .into(db.wallets)
+            .insert(const WalletsCompanion(name: Value('Trigger Wallet 2')));
+
         // Insert recurring
         final id = await db
             .into(db.recurringTransactions)
             .insert(
               RecurringTransactionsCompanion.insert(
+                walletId: Value(walletId),
                 uuid: const Value('rec-uuid-1'),
                 name: 'Rent',
                 amount: 1000.0,
@@ -255,6 +267,11 @@ void main() {
           databaseProvider.overrideWithValue(db),
           activeActorProvider.overrideWith(
             (ref) => Stream.value(selectedMember),
+          ),
+          // Simulated sync is opt-in now: the default is off so a fresh
+          // install never mistakes a local simulation for cloud sync.
+          isSimulatedSyncProvider.overrideWith(
+            (ref) => IsSimulatedSyncNotifier(null)..updateIsSimulatedSync(true),
           ),
         ],
       );

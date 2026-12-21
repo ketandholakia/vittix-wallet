@@ -2,28 +2,90 @@ part of 'sync_service.dart';
 
 /// Per-entity upsert handlers used by the [SyncNotifier] coordinator.
 extension SyncEntityUpserts on SyncNotifier {
+  /// Legacy peers predate schema v25's `updatedAt` column: fall back through
+  /// the creation timestamps (and the member's joinedAt) so fromJson always
+  /// receives a value.
+  Map<String, dynamic> _withSyncTimestamp(Map<String, dynamic> data) => {
+    ...data,
+    'updatedAt':
+        data['updatedAt'] ??
+        data['createdAt'] ??
+        data['joinedAt'] ??
+        DateTime.now().millisecondsSinceEpoch,
+  };
+
   Future<void> _upsertWalletMember(
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletMember.fromJson(data);
-    if (item.walletId != targetWalletId) {
-      throw WalletPermissionDeniedException(
-        'Cross-wallet member sync payload rejected (${item.walletId} != $targetWalletId)',
-      );
-    }
-    final existing = await (db.select(
-      db.walletMembers,
-    )..where((m) => m.id.equals(item.id))).getSingleOrNull();
+    // Legacy peers predate the member uuid (schema v24): default to an empty
+    // uuid, which falls back to the historical id-based matching below.
+    final item = WalletMember.fromJson({
+      ...data,
+      'uuid': data['uuid'] as String? ?? '',
+      'updatedAt':
+          data['updatedAt'] ??
+          data['createdAt'] ??
+          data['joinedAt'] ??
+          DateTime.now().millisecondsSinceEpoch,
+      'isActive': data['isActive'] ?? true,
+    });
+
+    // Match device-independently by uuid when present; the sender's
+    // device-local row id is never used to create rows here.
+    final existing = item.uuid.isNotEmpty
+        ? await (db.select(
+            db.walletMembers,
+          )..where((m) => m.uuid.equals(item.uuid))).getSingleOrNull()
+        : await (db.select(
+            db.walletMembers,
+          )..where((m) => m.id.equals(item.id))).getSingleOrNull();
     if (existing != null && existing.walletId != targetWalletId) {
       throw WalletPermissionDeniedException(
         'Cross-wallet member mutation rejected for member ${item.id}',
       );
     }
+    // A remote payload must not be able to demote or deactivate the last
+    // active owner, a state every local mutation path refuses to create.
+    if (existing != null &&
+        existing.isActive &&
+        existing.role == WalletRole.owner &&
+        (!item.isActive || item.role != WalletRole.owner)) {
+      final ownerCount = await db.walletDao.countActiveOwners(targetWalletId);
+      if (ownerCount <= 1) {
+        debugPrint(
+          'Sync skipped member ${item.id}: payload would remove the last '
+          'active owner of wallet $targetWalletId.',
+        );
+        return;
+      }
+    }
     if (existing == null) {
-      await db.into(db.walletMembers).insert(item.toCompanion(false));
+      // The member's accountId references the sender's device-local accounts
+      // table, so the row cannot be materialised here: a device learns about
+      // a member when that person actually joins (invitation flow), and this
+      // sync's role/activity updates then land via the uuid update path.
+      debugPrint(
+        'Sync skipped unknown member ${item.id} (uuid ${item.uuid}) of '
+        'wallet $targetWalletId: no local membership to update.',
+      );
+      return;
     } else {
-      await db.update(db.walletMembers).replace(item.toCompanion(false));
+      // Keep the local id, wallet scope, account binding and user identity —
+      // every one of them is device-local. Take the remote member state
+      // (role, active flag, joined date).
+      await db
+          .update(db.walletMembers)
+          .replace(
+            item
+                .toCompanion(false)
+                .copyWith(
+                  id: Value(existing.id),
+                  walletId: Value(existing.walletId),
+                  accountId: Value(existing.accountId),
+                  userId: Value(existing.userId),
+                ),
+          );
     }
   }
 
@@ -31,7 +93,7 @@ extension SyncEntityUpserts on SyncNotifier {
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletInvitation.fromJson(data);
+    final item = WalletInvitation.fromJson(_withSyncTimestamp(data));
     if (item.walletId != targetWalletId) {
       throw WalletPermissionDeniedException(
         'Cross-wallet invitation sync payload rejected (${item.walletId} != $targetWalletId)',
@@ -56,7 +118,7 @@ extension SyncEntityUpserts on SyncNotifier {
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletNotification.fromJson(data);
+    final item = WalletNotification.fromJson(_withSyncTimestamp(data));
     if (item.walletId != targetWalletId) {
       throw WalletPermissionDeniedException(
         'Cross-wallet notification sync payload rejected (${item.walletId} != $targetWalletId)',
@@ -81,7 +143,9 @@ extension SyncEntityUpserts on SyncNotifier {
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletNotificationPreference.fromJson(data);
+    final item = WalletNotificationPreference.fromJson(
+      _withSyncTimestamp(data),
+    );
     if (item.walletId != targetWalletId) {
       throw WalletPermissionDeniedException(
         'Cross-wallet notification preference sync payload rejected (${item.walletId} != $targetWalletId)',
@@ -110,7 +174,7 @@ extension SyncEntityUpserts on SyncNotifier {
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletGoal.fromJson(data);
+    final item = WalletGoal.fromJson(_withSyncTimestamp(data));
     if (item.walletId != targetWalletId) {
       throw WalletPermissionDeniedException(
         'Cross-wallet goal sync payload rejected (${item.walletId} != $targetWalletId)',
@@ -135,7 +199,7 @@ extension SyncEntityUpserts on SyncNotifier {
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletGoalContribution.fromJson(data);
+    final item = WalletGoalContribution.fromJson(_withSyncTimestamp(data));
     final parentGoal = await (db.select(
       db.walletGoals,
     )..where((g) => g.id.equals(item.goalId))).getSingleOrNull();
@@ -160,7 +224,7 @@ extension SyncEntityUpserts on SyncNotifier {
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletAllowance.fromJson(data);
+    final item = WalletAllowance.fromJson(_withSyncTimestamp(data));
     if (item.walletId != targetWalletId) {
       throw WalletPermissionDeniedException(
         'Cross-wallet allowance sync payload rejected (${item.walletId} != $targetWalletId)',
@@ -185,7 +249,7 @@ extension SyncEntityUpserts on SyncNotifier {
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletAllowancePayment.fromJson(data);
+    final item = WalletAllowancePayment.fromJson(_withSyncTimestamp(data));
     final parentAllowance = await (db.select(
       db.walletAllowances,
     )..where((a) => a.id.equals(item.allowanceId))).getSingleOrNull();
@@ -210,7 +274,7 @@ extension SyncEntityUpserts on SyncNotifier {
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletGoalSchedule.fromJson(data);
+    final item = WalletGoalSchedule.fromJson(_withSyncTimestamp(data));
     final parentGoal = await (db.select(
       db.walletGoals,
     )..where((g) => g.id.equals(item.walletGoalId))).getSingleOrNull();
@@ -233,7 +297,7 @@ extension SyncEntityUpserts on SyncNotifier {
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletBill.fromJson(data);
+    final item = WalletBill.fromJson(_withSyncTimestamp(data));
     if (item.walletId != targetWalletId) {
       throw WalletPermissionDeniedException(
         'Cross-wallet bill sync payload rejected (${item.walletId} != $targetWalletId)',
@@ -300,17 +364,11 @@ extension SyncEntityUpserts on SyncNotifier {
     return row != null;
   }
 
-  Future<void> _deleteTombstone(String uuid, String table) async {
-    await (db.delete(
-      db.deletedRecords,
-    )..where((d) => d.uuid.equals(uuid) & d.deletedTable.equals(table))).go();
-  }
-
   Future<void> _upsertWalletExpenseSplit(
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletExpenseSplit.fromJson(data);
+    final item = WalletExpenseSplit.fromJson(_withSyncTimestamp(data));
     if (await _hasAnyTombstone(item.uuid, 'wallet_expense_splits')) return;
     if (item.walletId != targetWalletId) {
       throw WalletPermissionDeniedException(
@@ -336,7 +394,7 @@ extension SyncEntityUpserts on SyncNotifier {
     Map<String, dynamic> data,
     int targetWalletId,
   ) async {
-    final item = WalletSettlement.fromJson(data);
+    final item = WalletSettlement.fromJson(_withSyncTimestamp(data));
     if (await _hasAnyTombstone(item.uuid, 'wallet_settlements')) return;
     if (item.walletId != targetWalletId) {
       throw WalletPermissionDeniedException(
@@ -375,6 +433,39 @@ extension SyncEntityUpserts on SyncNotifier {
               ..limit(1))
             .getSingleOrNull();
     if (tombstone != null && !tombstone.deletedAt.isBefore(updatedAt)) return;
+
+    final createdAt = data['createdAt'] ?? data['updatedAt'];
+    final companion = WalletsCompanion(
+      uuid: Value(data['uuid'] as String),
+      name: Value(data['name'] as String),
+      type: Value(data['type'] as String),
+      createdByAccountId: Value(data['createdByAccountId'] as int?),
+      createdAt: Value(_parseDateTime(createdAt)),
+    );
+
+    // Current peers: identity is the wallet uuid. The local row keeps its own
+    // id (every local reference is by id); a wallet unknown on this device is
+    // skipped rather than created under a foreign device-local id.
+    final remoteUuid = data['uuid'] as String?;
+    if (remoteUuid != null && remoteUuid.isNotEmpty) {
+      final local = await (db.select(
+        db.wallets,
+      )..where((w) => w.uuid.equals(remoteUuid))).getSingleOrNull();
+      if (local == null) {
+        debugPrint(
+          'Sync skipped wallet payload $remoteUuid: this device has no '
+          'membership row for that wallet.',
+        );
+        return;
+      }
+      await db
+          .update(db.wallets)
+          .replace(companion.copyWith(id: Value(local.id)));
+      return;
+    }
+
+    // Legacy peer without a wallet uuid: fall back to the historical
+    // id-matching behaviour.
     if (walletId != targetWalletId) {
       throw WalletPermissionDeniedException(
         'Cross-wallet sync payload wallet mismatch ($walletId != $targetWalletId)',
@@ -386,19 +477,11 @@ extension SyncEntityUpserts on SyncNotifier {
           variables: [Variable<int>(walletId)],
         )
         .getSingleOrNull();
-    final createdAt = data['createdAt'] ?? data['updatedAt'];
-    final companion = WalletsCompanion(
-      id: Value(walletId),
-      uuid: Value(data['uuid'] as String),
-      name: Value(data['name'] as String),
-      type: Value(data['type'] as String),
-      createdByAccountId: Value(data['createdByAccountId'] as int?),
-      createdAt: Value(_parseDateTime(createdAt)),
-    );
+    final legacyCompanion = companion.copyWith(id: Value(walletId));
     if (existing == null) {
-      await db.into(db.wallets).insert(companion);
+      await db.into(db.wallets).insert(legacyCompanion);
     } else {
-      await db.update(db.wallets).replace(companion);
+      await db.update(db.wallets).replace(legacyCompanion);
     }
   }
 }

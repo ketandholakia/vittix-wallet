@@ -78,8 +78,11 @@ final syncStateProvider = StateNotifierProvider<SyncNotifier, SyncState>((ref) {
 class SyncNotifier extends StateNotifier<SyncState> {
   final Ref ref;
   final AppDatabase db;
+  final http.Client _httpClient;
 
-  SyncNotifier(this.ref, this.db) : super(SyncState(status: SyncStatus.idle));
+  SyncNotifier(this.ref, this.db, {http.Client? httpClient})
+    : _httpClient = httpClient ?? http.Client(),
+      super(SyncState(status: SyncStatus.idle));
 
   Future<void> _validateSyncAuthorization(
     int walletId, {
@@ -171,32 +174,23 @@ class SyncNotifier extends StateNotifier<SyncState> {
   }
 
   Future<Map<String, dynamic>?> _readWalletForSync(int walletId) async {
-    final row = await db
-        .customSelect(
-          '''
-      SELECT id, uuid, name, type, created_by_account_id AS createdByAccountId,
-             CAST(strftime('%s', created_at) AS INTEGER) * 1000 AS createdAtMs
-      FROM wallets
-      WHERE id = ?
-      ''',
-          variables: [Variable<int>(walletId)],
-        )
-        .getSingleOrNull();
+    // Read through drift: the wallets table stores timestamps as integers,
+    // which strftime() cannot format (it silently yields NULL, and the
+    // payload would carry epoch-0 timestamps that always lose LWW).
+    final row = await (db.select(
+      db.wallets,
+    )..where((w) => w.id.equals(walletId))).getSingleOrNull();
     if (row == null) {
       return null;
     }
     return {
-      'id': row.data['id'] as int,
-      'uuid': row.data['uuid'] as String,
-      'name': row.data['name'] as String,
-      'type': row.data['type'] as String,
-      'createdByAccountId': row.data['createdByAccountId'] as int?,
-      'createdAt': DateTime.fromMillisecondsSinceEpoch(
-        (row.data['createdAtMs'] as int?) ?? 0,
-      ),
-      'updatedAt': DateTime.fromMillisecondsSinceEpoch(
-        (row.data['createdAtMs'] as int?) ?? 0,
-      ),
+      'id': row.id,
+      'uuid': row.uuid,
+      'name': row.name,
+      'type': row.type,
+      'createdByAccountId': row.createdByAccountId,
+      'createdAt': row.createdAt,
+      'updatedAt': row.createdAt,
     };
   }
 
@@ -255,54 +249,111 @@ class SyncNotifier extends StateNotifier<SyncState> {
             ))
             .get();
     final localWalletFuture = _readWalletForSync(walletId);
-    final localMembersFuture = (db.select(
-      db.walletMembers,
-    )..where((t) => t.walletId.equals(walletId))).get();
-    final localInvitationsFuture = (db.select(
-      db.walletInvitations,
-    )..where((t) => t.walletId.equals(walletId))).get();
-    final localActivitiesFuture = (db.select(
-      db.walletActivities,
-    )..where((t) => t.walletId.equals(walletId))).get();
-    final localNotificationsFuture = (db.select(
-      db.walletNotifications,
-    )..where((t) => t.walletId.equals(walletId))).get();
-    final localNotificationPreferencesFuture = (db.select(
-      db.walletNotificationPreferences,
-    )..where((t) => t.walletId.equals(walletId))).get();
-    final localGoalsFuture = (db.select(
-      db.walletGoals,
-    )..where((t) => t.walletId.equals(walletId))).get();
-    final localGoalContributionsFuture = (db.select(
-      db.walletGoalContributions,
-    )..where((t) => t.walletId.equals(walletId))).get();
-    final localAllowancesFuture = (db.select(
-      db.walletAllowances,
-    )..where((t) => t.walletId.equals(walletId))).get();
+    final localMembersFuture =
+        (db.select(db.walletMembers)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
+    final localInvitationsFuture =
+        (db.select(db.walletInvitations)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
+    final localActivitiesFuture =
+        (db.select(db.walletActivities)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
+    final localNotificationsFuture =
+        (db.select(db.walletNotifications)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
+    final localNotificationPreferencesFuture =
+        (db.select(db.walletNotificationPreferences)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
+    final localGoalsFuture =
+        (db.select(db.walletGoals)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
+    final localGoalContributionsFuture =
+        (db.select(db.walletGoalContributions)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
+    final localAllowancesFuture =
+        (db.select(db.walletAllowances)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
     final localAllowancePaymentsFuture =
         (db.select(db.walletAllowancePayments).join([
-          innerJoin(
-            db.walletAllowances,
-            db.walletAllowances.id.equalsExp(
-              db.walletAllowancePayments.allowanceId,
-            ),
-          ),
-        ])..where(db.walletAllowances.walletId.equals(walletId))).get();
-    final localGoalSchedulesFuture = (db.select(db.walletGoalSchedules).join([
-      innerJoin(
-        db.walletGoals,
-        db.walletGoals.id.equalsExp(db.walletGoalSchedules.walletGoalId),
-      ),
-    ])..where(db.walletGoals.walletId.equals(walletId))).get();
-    final localBillsFuture = (db.select(
-      db.walletBills,
-    )..where((t) => t.walletId.equals(walletId))).get();
-    final localSplitsFuture = (db.select(
-      db.walletExpenseSplits,
-    )..where((t) => t.walletId.equals(walletId))).get();
-    final localSettlementsFuture = (db.select(
-      db.walletSettlements,
-    )..where((t) => t.walletId.equals(walletId))).get();
+              innerJoin(
+                db.walletAllowances,
+                db.walletAllowances.id.equalsExp(
+                  db.walletAllowancePayments.allowanceId,
+                ),
+              ),
+            ])..where(
+              db.walletAllowances.walletId.equals(walletId) &
+                  db.walletAllowancePayments.updatedAt.isBiggerThanValue(
+                    cutoff,
+                  ),
+            ))
+            .get();
+    final localGoalSchedulesFuture =
+        (db.select(db.walletGoalSchedules).join([
+              innerJoin(
+                db.walletGoals,
+                db.walletGoals.id.equalsExp(
+                  db.walletGoalSchedules.walletGoalId,
+                ),
+              ),
+            ])..where(
+              db.walletGoals.walletId.equals(walletId) &
+                  db.walletGoalSchedules.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
+    final localBillsFuture =
+        (db.select(db.walletBills)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
+    final localSplitsFuture =
+        (db.select(db.walletExpenseSplits)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
+    final localSettlementsFuture =
+        (db.select(db.walletSettlements)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  t.updatedAt.isBiggerThanValue(cutoff),
+            ))
+            .get();
     // Only this wallet's tombstones (plus wallet-independent ones such as
     // categories) are pushed. Pushing every wallet's log let one wallet's sync
     // delete another wallet's data.
@@ -401,7 +452,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
       return map;
     }).toList();
 
-    final walletsJson = localWallet == null ? <dynamic>[] : [localWallet];
+    final walletsJson = localWallet == null
+        ? <dynamic>[]
+        : [Map<String, dynamic>.from(_jsonSafeValue(localWallet) as Map)];
     final walletMembersJson = localMembers.map((m) => m.toJson()).toList();
     final walletInvitationsJson = localInvitations
         .map((i) => i.toJson())
@@ -450,6 +503,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
       'syncApiVersion': syncApiVersion,
       'lastSyncTime': cutoff.millisecondsSinceEpoch,
       'deviceId': deviceId,
+      // Device-independent identity: the receiving device matches the wallet
+      // by uuid, never by the sender's device-local row id.
+      if (localWallet != null) 'walletUuid': localWallet['uuid'],
       'changes': {
         'accounts': accountsJson,
         'categories': categoriesJson,
@@ -534,39 +590,21 @@ class SyncNotifier extends StateNotifier<SyncState> {
         actorAccountId: actorAccountId,
       );
 
-      // Remember exactly which tombstones this run pushes. Cleanup must not
-      // touch other wallets' pending tombstones.
-      final pushedDeletions = await (db.select(
-        db.deletedRecords,
-      )..where((d) => d.walletId.equals(walletId) | d.walletId.isNull())).get();
-      final pushedDeletionIds = pushedDeletions.map((d) => d.id).toList();
+      // The wallet uuid scopes the whole sync: it names the Nextcloud state
+      // file and validates the remote payload.
+      final localWalletRow = await _readWalletForSync(walletId);
+      final localWalletUuid = localWalletRow?['uuid'] as String?;
 
       Map<String, dynamic> responseData;
       if (isSimulated) {
         responseData = await _runSimulatedServerSync(payload, cutoff);
       } else if (isNextcloud) {
-        final basicAuth =
-            'Basic ${base64Encode(utf8.encode('$nextcloudUsername:$nextcloudPassword'))}';
-        final fileUrl = syncUrl.endsWith('/')
-            ? '${syncUrl}vittix_sync_state.json'
-            : '$syncUrl/vittix_sync_state.json';
-        final uri = validateSyncUrl(fileUrl);
-        final getResponse = await http.get(
-          uri,
-          headers: {'Authorization': basicAuth},
+        responseData = await _runNextcloudSync(
+          payload: payload,
+          cutoff: cutoff,
+          syncPassphrase: syncPassphrase,
+          walletUuid: localWalletUuid,
         );
-        if (getResponse.statusCode == 200) {
-          responseData = await _decodeSyncResponse(getResponse, syncPassphrase);
-        } else if (getResponse.statusCode == 404) {
-          responseData = {
-            'changes': <String, dynamic>{},
-            'deletions': <dynamic>[],
-          };
-        } else {
-          throw Exception(
-            'Nextcloud returned status code ${getResponse.statusCode}',
-          );
-        }
       } else {
         final uri = validateSyncUrl(syncUrl);
         final headers = buildSyncHeaders(deviceId: deviceId, token: token);
@@ -583,14 +621,29 @@ class SyncNotifier extends StateNotifier<SyncState> {
         } else {
           body = jsonEncode(payload);
         }
-        final response = await http.post(uri, headers: headers, body: body);
+        final response = await _httpClient.post(
+          uri,
+          headers: headers,
+          body: body,
+        );
         if (response.statusCode != 200) {
           throw Exception('Server returned status code ${response.statusCode}');
         }
         responseData = await _decodeSyncResponse(response, syncPassphrase);
       }
 
-      if (responseData.containsKey('walletId') &&
+      // The remote payload must belong to the wallet being synced. When the
+      // peer supplies the wallet uuid (any current build), identity is matched
+      // device-independently; a sender-local row id is only accepted from
+      // legacy peers whose payload carries no uuid.
+      final remoteWalletUuid = responseData['walletUuid'] as String?;
+      if (remoteWalletUuid != null && remoteWalletUuid.isNotEmpty) {
+        if (localWalletUuid == null || remoteWalletUuid != localWalletUuid) {
+          throw WalletPermissionDeniedException(
+            'Remote sync payload wallet mismatch (uuid $remoteWalletUuid).',
+          );
+        }
+      } else if (responseData.containsKey('walletId') &&
           responseData['walletId'] != null) {
         final payloadWalletId = (responseData['walletId'] as num).toInt();
         if (payloadWalletId != walletId) {
@@ -763,6 +816,14 @@ class SyncNotifier extends StateNotifier<SyncState> {
                       (data['openingBalance'] as num?)?.toDouble() ?? 0.0,
                     ),
                     isDefault: Value(data['isDefault'] as bool? ?? false),
+                    // Columns added after v1 payloads: fall back to the local
+                    // value when an older peer's payload omits them.
+                    isArchived: Value(
+                      (data['isArchived'] as bool?) ?? local.isArchived,
+                    ),
+                    groupName: Value(
+                      (data['groupName'] as String?) ?? local.groupName,
+                    ),
                     updatedAt: Value(_parseDateTime(data['updatedAt'])),
                   ),
                 );
@@ -826,6 +887,8 @@ class SyncNotifier extends StateNotifier<SyncState> {
                     type: _parseTransactionType(data['type']),
                     categoryId: categoryUuidToId[data['categoryUuid']]!,
                     accountId: accountUuidToId[data['accountUuid']]!,
+                    transferGroupId: Value(data['transferGroupId'] as String?),
+                    paymentMethod: Value(data['paymentMethod'] as String?),
                     createdAt: Value(_parseDateTime(data['createdAt'])),
                     updatedAt: Value(_parseDateTime(data['updatedAt'])),
                   ),
@@ -853,6 +916,19 @@ class SyncNotifier extends StateNotifier<SyncState> {
                     type: Value(_parseTransactionType(data['type'])),
                     categoryId: Value(categoryUuidToId[data['categoryUuid']]!),
                     accountId: Value(accountUuidToId[data['accountUuid']]!),
+                    // replace() writes every column: without these, applying a
+                    // remote edit unlinked transfer legs and cleared payment
+                    // methods. Older peers' payloads fall back to local values.
+                    transferGroupId: Value(
+                      (data['transferGroupId'] as String?) ??
+                          local.transferGroupId,
+                    ),
+                    paymentMethod: Value(
+                      (data['paymentMethod'] as String?) ?? local.paymentMethod,
+                    ),
+                    refundOfId: Value(
+                      (data['refundOfId'] as num?)?.toInt() ?? local.refundOfId,
+                    ),
                     createdAt: Value(local.createdAt),
                     updatedAt: Value(_parseDateTime(data['updatedAt'])),
                   ),
@@ -1391,7 +1467,10 @@ class SyncNotifier extends StateNotifier<SyncState> {
               .getSingleOrNull();
 
           if (existing == null) {
-            await _deleteTombstone(uuid, tableName);
+            // The row is already gone here. Keep any local tombstone for it:
+            // it is the only record that blocks an offline third device from
+            // resurrecting the row, and re-pushing it is harmless (the server
+            // deduplicates by uuid).
             continue;
           }
           if (walletColumn != null && existing.data['wallet_id'] != walletId) {
@@ -1409,18 +1488,24 @@ class SyncNotifier extends StateNotifier<SyncState> {
           await db.customStatement('DELETE FROM $tableName WHERE uuid = ?', [
             uuid,
           ]);
-          // The trigger just wrote a local tombstone; the server already has
-          // this deletion, so drop it instead of pushing it straight back.
-          await _deleteTombstone(uuid, tableName);
+          // The trigger just wrote a fresh local tombstone. Keep it: it still
+          // blocks other devices from pushing the deleted row back until the
+          // retention window prunes it.
         }
 
-        // 5. Cleanup only the tombstones this run pushed. Other wallets'
-        // pending tombstones must survive.
-        if (pushedDeletionIds.isNotEmpty) {
-          await (db.delete(
-            db.deletedRecords,
-          )..where((dr) => dr.id.isIn(pushedDeletionIds))).go();
-        }
+        // 5. Tombstone retention: tombstones are kept for a window instead of
+        // being deleted after the first push. A device that was offline when a
+        // deletion happened must still learn about it on its next sync, or it
+        // would push the row back and resurrect it. Old tombstones whose
+        // deletion has long propagated are pruned so the log cannot grow
+        // without bound.
+        const tombstoneRetentionDays = 30;
+        final retentionCutoff = DateTime.now().subtract(
+          const Duration(days: tombstoneRetentionDays),
+        );
+        await (db.delete(
+          db.deletedRecords,
+        )..where((d) => d.deletedAt.isSmallerThanValue(retentionCutoff))).go();
       });
 
       // 6. Update last sync time
@@ -1447,6 +1532,83 @@ class SyncNotifier extends StateNotifier<SyncState> {
       state = SyncState(status: SyncStatus.error, errorMessage: e.toString());
       rethrow;
     }
+  }
+
+  /// Nextcloud (WebDAV) transport: each wallet's shared state lives in its own
+  /// file, named by the wallet uuid so wallets never see each other's rows.
+  /// The client downloads the state, merges its own changes with the same
+  /// server-side rules the simulated server uses, and uploads the merged
+  /// state — a full round trip per sync, so this device's changes become
+  /// visible to others.
+  Future<Map<String, dynamic>> _runNextcloudSync({
+    required Map<String, dynamic> payload,
+    required DateTime cutoff,
+    required String syncPassphrase,
+    required String? walletUuid,
+  }) async {
+    if (walletUuid == null || walletUuid.isEmpty) {
+      throw const FormatException(
+        'The wallet has no uuid to name the Nextcloud sync state file.',
+      );
+    }
+    final syncUrl = ref.read(syncUrlProvider);
+    final nextcloudUsername = ref.read(nextcloudUsernameProvider);
+    final nextcloudPassword = ref.read(nextcloudPasswordProvider);
+    final basicAuth =
+        'Basic ${base64Encode(utf8.encode('$nextcloudUsername:$nextcloudPassword'))}';
+    final fileUrl = syncUrl.endsWith('/')
+        ? '${syncUrl}vittix_sync_$walletUuid.json'
+        : '$syncUrl/vittix_sync_$walletUuid.json';
+    final uri = validateSyncUrl(fileUrl);
+
+    final getResponse = await _httpClient.get(
+      uri,
+      headers: {'Authorization': basicAuth},
+    );
+    Map<String, dynamic> serverState;
+    if (getResponse.statusCode == 200) {
+      serverState = await _decodeSyncResponse(getResponse, syncPassphrase);
+    } else if (getResponse.statusCode == 404) {
+      serverState = emptySyncServerState();
+    } else {
+      throw Exception(
+        'Nextcloud returned status code ${getResponse.statusCode}',
+      );
+    }
+
+    final merged = mergeIntoServerState(
+      serverDb: serverState,
+      clientPayload: payload,
+      clientLastSync: cutoff,
+    );
+
+    // Publish the merged state before applying it locally: if the upload
+    // fails, this device has not committed anything and can simply retry.
+    final Object putBody;
+    final String contentType;
+    if (syncPassphrase.isNotEmpty) {
+      putBody = await BackupService.encryptBytes(
+        utf8.encode(jsonEncode(merged['serverDb'])),
+        syncPassphrase,
+      );
+      contentType = 'application/octet-stream';
+    } else {
+      putBody = jsonEncode(merged['serverDb']);
+      contentType = 'application/json';
+    }
+    final putResponse = await _httpClient.put(
+      uri,
+      headers: {'Authorization': basicAuth, 'Content-Type': contentType},
+      body: putBody,
+    );
+    if (putResponse.statusCode != 200 &&
+        putResponse.statusCode != 201 &&
+        putResponse.statusCode != 204) {
+      throw Exception(
+        'Nextcloud upload failed with status ${putResponse.statusCode}',
+      );
+    }
+    return merged['response'] as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> _decodeSyncResponse(

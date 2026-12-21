@@ -139,6 +139,9 @@ void main() {
           'role': 'admin',
           'joinedAt': seededAt.millisecondsSinceEpoch,
           'isActive': true,
+          // v25 watermarks: without them the peer's edit loses LWW to this
+          // device's own echo.
+          'updatedAt': remoteEditedAt.millisecondsSinceEpoch,
         },
         {
           // A new member B does not know yet, A-local id 502.
@@ -150,6 +153,7 @@ void main() {
           'role': 'member',
           'joinedAt': seededAt.millisecondsSinceEpoch,
           'isActive': true,
+          'updatedAt': remoteEditedAt.millisecondsSinceEpoch,
         },
       ],
       'wallet_invitations': <dynamic>[],
