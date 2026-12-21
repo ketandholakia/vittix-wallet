@@ -1,5 +1,5 @@
 import 'package:drift/drift.dart';
-import 'package:vittix_wallet/data/local/app_database.dart' as db;
+import 'package:vittix_wallet/core/database/app_database.dart' as db;
 import 'package:vittix_wallet/features/recurring/domain/recurring_transaction.dart';
 import 'package:vittix_wallet/features/recurring/data/recurring_transaction_mapper.dart';
 import 'package:vittix_wallet/features/recurring/data/recurring_transaction_repository.dart';

@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:vittix_wallet/features/accounts/domain/account.dart' as domain;
-import 'package:vittix_wallet/data/local/app_database.dart' as db;
-import 'package:vittix_wallet/data/local/mappers/category_mapper.dart';
+import 'package:vittix_wallet/core/database/app_database.dart' as db;
+import 'package:vittix_wallet/features/categories/data/category_mapper.dart';
 import 'package:vittix_wallet/shared/icon_codepoint.dart';
 
 extension AccountDBMapper on db.Account {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart';
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
 import 'package:vittix_wallet/core/utils/csv_exporter.dart';
 

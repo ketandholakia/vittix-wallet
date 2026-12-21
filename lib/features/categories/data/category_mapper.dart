@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
-import 'package:vittix_wallet/data/local/app_database.dart' as db;
-import 'package:vittix_wallet/domain/entities/category.dart' as domain;
+import 'package:vittix_wallet/core/database/app_database.dart' as db;
+import 'package:vittix_wallet/features/categories/domain/category.dart'
+    as domain;
 import 'package:vittix_wallet/shared/icon_codepoint.dart';
 import 'package:flutter/material.dart';
 

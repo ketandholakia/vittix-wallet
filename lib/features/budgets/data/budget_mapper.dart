@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
-import 'package:vittix_wallet/data/local/app_database.dart' as db;
-import 'package:vittix_wallet/data/local/mappers/category_mapper.dart';
-import 'package:vittix_wallet/domain/entities/budget.dart' as domain;
+import 'package:vittix_wallet/core/database/app_database.dart' as db;
+import 'package:vittix_wallet/features/categories/data/category_mapper.dart';
+import 'package:vittix_wallet/features/budgets/domain/budget.dart' as domain;
 
 extension BudgetWithCategoryMapper on db.BudgetWithCategory {
   domain.Budget toDomain() {

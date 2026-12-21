@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
 import 'package:vittix_wallet/features/categories/domain/category.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
 import 'package:vittix_wallet/core/utils/app_logger.dart';
 import 'package:vittix_wallet/core/utils/duplicate_detector.dart';

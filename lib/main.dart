@@ -2,12 +2,12 @@ import 'package:vittix_wallet/features/users/presentation/active_actor_prompt.da
 import 'package:vittix_wallet/core/database/sqlcipher_loader.dart';
 import 'package:vittix_wallet/features/security/presentation/app_lock_wrapper.dart';
 import 'package:vittix_wallet/core/domain/brand_assets.dart';
-import 'package:vittix_wallet/core/theme/app_theme.dart';
+import 'package:vittix_wallet/core/theme/vittix_theme.dart';
 import 'package:vittix_wallet/core/presentation/main_screen.dart';
 import 'package:vittix_wallet/core/presentation/wallet_startup_gate.dart';
 import 'package:vittix_wallet/features/notifications/data/notification_provider.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
 import 'package:vittix_wallet/core/services/auto_backup.dart';
 import 'package:vittix_wallet/core/utils/app_logger.dart';

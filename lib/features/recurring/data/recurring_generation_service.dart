@@ -90,7 +90,7 @@ class RecurringGenerationService {
             transaction.uuid,
           );
           final last = due;
-          due = _nextDue(due, interval);
+          due = nextRecurringDue(due, interval);
           await (db.update(db.recurringTransactions)..where(
                 (r) => r.id.equals(row.id) & r.walletId.equals(walletId),
               ))
@@ -130,29 +130,5 @@ class RecurringGenerationService {
             source: 'recurring',
           ),
         );
-  }
-
-  DateTime _nextDue(DateTime date, RecurringInterval interval) {
-    switch (interval) {
-      case RecurringInterval.daily:
-        return date.add(const Duration(days: 1));
-      case RecurringInterval.weekly:
-        return date.add(const Duration(days: 7));
-      case RecurringInterval.monthly:
-      case RecurringInterval.yearly:
-        final month = interval == RecurringInterval.monthly
-            ? date.month + 1
-            : date.month;
-        final year = date.year + (interval == RecurringInterval.yearly ? 1 : 0);
-        final target = DateTime(year, month, 1);
-        final maxDays = DateTime(target.year, target.month + 1, 0).day;
-        return DateTime(
-          target.year,
-          target.month,
-          date.day > maxDays ? maxDays : date.day,
-          date.hour,
-          date.minute,
-        );
-    }
   }
 }

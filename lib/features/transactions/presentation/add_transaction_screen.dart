@@ -2,7 +2,7 @@
 
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart' as domain;
 import 'package:vittix_wallet/core/domain/payee.dart' as domain_payee;
 import 'package:vittix_wallet/core/providers/repository_providers.dart';

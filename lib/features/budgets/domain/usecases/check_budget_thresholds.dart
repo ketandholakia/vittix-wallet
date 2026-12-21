@@ -1,8 +1,8 @@
-import 'package:vittix_wallet/core/services/notification_service.dart';
-import 'package:vittix_wallet/domain/entities/budget.dart';
+import 'package:vittix_wallet/features/notifications/data/notification_service.dart';
+import 'package:vittix_wallet/features/budgets/domain/budget.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart';
-import 'package:vittix_wallet/domain/repositories/budget_repository.dart';
-import 'package:vittix_wallet/domain/repositories/transaction_repository.dart';
+import 'package:vittix_wallet/features/budgets/data/budget_repository.dart';
+import 'package:vittix_wallet/features/transactions/domain/transaction_repository.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
