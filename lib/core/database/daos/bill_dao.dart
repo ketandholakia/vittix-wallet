@@ -41,6 +41,12 @@ class BillDao extends DatabaseAccessor<AppDatabase> with _$BillDaoMixin {
     Insertable<WalletBill> companion, [
     int? walletId,
   ]) async {
+    // Every update advances the sync watermark so the change is pushed.
+    if (companion is WalletBillsCompanion) {
+      companion = companion.copyWith(updatedAt: Value(DateTime.now()));
+    } else if (companion is WalletBill) {
+      companion = companion.copyWith(updatedAt: DateTime.now());
+    }
     if (walletId == null) {
       return update(walletBills).replace(companion);
     }

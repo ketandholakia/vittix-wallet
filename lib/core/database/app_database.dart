@@ -118,7 +118,7 @@ class InvalidActiveWalletException implements Exception {
 
 /// Schema version this build understands. Shared with backup validation and
 /// the recovery screen, which must not import a database instance.
-const int kCurrentSchemaVersion = 23;
+const int kCurrentSchemaVersion = 25;
 
 /// Money columns that must be stored as integer minor units.
 ///
@@ -310,7 +310,18 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration {
-    return MigrationStrategy(onCreate: createSchema, onUpgrade: upgradeSchema);
+    return MigrationStrategy(
+      onCreate: createSchema,
+      onUpgrade: upgradeSchema,
+      beforeOpen: (details) async {
+        // The schema declares 64 REFERENCES clauses (CASCADE/RESTRICT/SET
+        // NULL), but SQLite ships with foreign key enforcement OFF per
+        // connection. Without this they are decorative: deletes would leave
+        // dangling members, contributions and splits behind. Runs outside the
+        // migration transaction, where the pragma is allowed.
+        await customStatement('PRAGMA foreign_keys = ON');
+      },
+    );
   }
 
   Future<void> resetDatabase() async {

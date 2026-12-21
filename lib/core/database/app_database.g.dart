@@ -3339,6 +3339,16 @@ class $WalletMembersTable extends WalletMembers
       'PRIMARY KEY AUTOINCREMENT',
     ),
   );
+  static const VerificationMeta _uuidMeta = const VerificationMeta('uuid');
+  @override
+  late final GeneratedColumn<String> uuid = GeneratedColumn<String>(
+    'uuid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    clientDefault: () => const Uuid().v4(),
+  );
   static const VerificationMeta _walletIdMeta = const VerificationMeta(
     'walletId',
   );
@@ -3415,15 +3425,29 @@ class $WalletMembersTable extends WalletMembers
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now(),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    uuid,
     walletId,
     accountId,
     userId,
     role,
     joinedAt,
     isActive,
+    updatedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3439,6 +3463,12 @@ class $WalletMembersTable extends WalletMembers
     final data = instance.toColumns(true);
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('uuid')) {
+      context.handle(
+        _uuidMeta,
+        uuid.isAcceptableOrUnknown(data['uuid']!, _uuidMeta),
+      );
     }
     if (data.containsKey('wallet_id')) {
       context.handle(
@@ -3474,6 +3504,12 @@ class $WalletMembersTable extends WalletMembers
         isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -3486,6 +3522,10 @@ class $WalletMembersTable extends WalletMembers
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}id'],
+      )!,
+      uuid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uuid'],
       )!,
       walletId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
@@ -3513,6 +3553,10 @@ class $WalletMembersTable extends WalletMembers
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
     );
   }
 
@@ -3527,6 +3571,10 @@ class $WalletMembersTable extends WalletMembers
 
 class WalletMember extends DataClass implements Insertable<WalletMember> {
   final int id;
+
+  /// Device-independent identity used by sync: wallets and members are matched
+  /// by uuid across devices, never by the device-local autoincrement id.
+  final String uuid;
   final int walletId;
   final int accountId;
 
@@ -3541,19 +3589,29 @@ class WalletMember extends DataClass implements Insertable<WalletMember> {
   final WalletRole role;
   final DateTime joinedAt;
   final bool isActive;
+
+  /// Sync watermark: rows carry their last modification time so the payload
+  /// only includes changes since the last cutoff (payload compaction, v25).
+  /// Nullable so the v25 ALTER TABLE ADD COLUMN is legal on populated tables;
+  /// drift fills real timestamps on every insert via clientDefault, and the
+  /// v25 migration backfills the NULL rows.
+  final DateTime? updatedAt;
   const WalletMember({
     required this.id,
+    required this.uuid,
     required this.walletId,
     required this.accountId,
     this.userId,
     required this.role,
     required this.joinedAt,
     required this.isActive,
+    this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
+    map['uuid'] = Variable<String>(uuid);
     map['wallet_id'] = Variable<int>(walletId);
     map['account_id'] = Variable<int>(accountId);
     if (!nullToAbsent || userId != null) {
@@ -3566,12 +3624,16 @@ class WalletMember extends DataClass implements Insertable<WalletMember> {
     }
     map['joined_at'] = Variable<DateTime>(joinedAt);
     map['is_active'] = Variable<bool>(isActive);
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
     return map;
   }
 
   WalletMembersCompanion toCompanion(bool nullToAbsent) {
     return WalletMembersCompanion(
       id: Value(id),
+      uuid: Value(uuid),
       walletId: Value(walletId),
       accountId: Value(accountId),
       userId: userId == null && nullToAbsent
@@ -3580,6 +3642,9 @@ class WalletMember extends DataClass implements Insertable<WalletMember> {
       role: Value(role),
       joinedAt: Value(joinedAt),
       isActive: Value(isActive),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
     );
   }
 
@@ -3590,6 +3655,7 @@ class WalletMember extends DataClass implements Insertable<WalletMember> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return WalletMember(
       id: serializer.fromJson<int>(json['id']),
+      uuid: serializer.fromJson<String>(json['uuid']),
       walletId: serializer.fromJson<int>(json['walletId']),
       accountId: serializer.fromJson<int>(json['accountId']),
       userId: serializer.fromJson<int?>(json['userId']),
@@ -3598,6 +3664,7 @@ class WalletMember extends DataClass implements Insertable<WalletMember> {
       ),
       joinedAt: serializer.fromJson<DateTime>(json['joinedAt']),
       isActive: serializer.fromJson<bool>(json['isActive']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
   }
   @override
@@ -3605,6 +3672,7 @@ class WalletMember extends DataClass implements Insertable<WalletMember> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
+      'uuid': serializer.toJson<String>(uuid),
       'walletId': serializer.toJson<int>(walletId),
       'accountId': serializer.toJson<int>(accountId),
       'userId': serializer.toJson<int?>(userId),
@@ -3613,35 +3681,42 @@ class WalletMember extends DataClass implements Insertable<WalletMember> {
       ),
       'joinedAt': serializer.toJson<DateTime>(joinedAt),
       'isActive': serializer.toJson<bool>(isActive),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
   }
 
   WalletMember copyWith({
     int? id,
+    String? uuid,
     int? walletId,
     int? accountId,
     Value<int?> userId = const Value.absent(),
     WalletRole? role,
     DateTime? joinedAt,
     bool? isActive,
+    Value<DateTime?> updatedAt = const Value.absent(),
   }) => WalletMember(
     id: id ?? this.id,
+    uuid: uuid ?? this.uuid,
     walletId: walletId ?? this.walletId,
     accountId: accountId ?? this.accountId,
     userId: userId.present ? userId.value : this.userId,
     role: role ?? this.role,
     joinedAt: joinedAt ?? this.joinedAt,
     isActive: isActive ?? this.isActive,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
   WalletMember copyWithCompanion(WalletMembersCompanion data) {
     return WalletMember(
       id: data.id.present ? data.id.value : this.id,
+      uuid: data.uuid.present ? data.uuid.value : this.uuid,
       walletId: data.walletId.present ? data.walletId.value : this.walletId,
       accountId: data.accountId.present ? data.accountId.value : this.accountId,
       userId: data.userId.present ? data.userId.value : this.userId,
       role: data.role.present ? data.role.value : this.role,
       joinedAt: data.joinedAt.present ? data.joinedAt.value : this.joinedAt,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -3649,97 +3724,124 @@ class WalletMember extends DataClass implements Insertable<WalletMember> {
   String toString() {
     return (StringBuffer('WalletMember(')
           ..write('id: $id, ')
+          ..write('uuid: $uuid, ')
           ..write('walletId: $walletId, ')
           ..write('accountId: $accountId, ')
           ..write('userId: $userId, ')
           ..write('role: $role, ')
           ..write('joinedAt: $joinedAt, ')
-          ..write('isActive: $isActive')
+          ..write('isActive: $isActive, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, walletId, accountId, userId, role, joinedAt, isActive);
+  int get hashCode => Object.hash(
+    id,
+    uuid,
+    walletId,
+    accountId,
+    userId,
+    role,
+    joinedAt,
+    isActive,
+    updatedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is WalletMember &&
           other.id == this.id &&
+          other.uuid == this.uuid &&
           other.walletId == this.walletId &&
           other.accountId == this.accountId &&
           other.userId == this.userId &&
           other.role == this.role &&
           other.joinedAt == this.joinedAt &&
-          other.isActive == this.isActive);
+          other.isActive == this.isActive &&
+          other.updatedAt == this.updatedAt);
 }
 
 class WalletMembersCompanion extends UpdateCompanion<WalletMember> {
   final Value<int> id;
+  final Value<String> uuid;
   final Value<int> walletId;
   final Value<int> accountId;
   final Value<int?> userId;
   final Value<WalletRole> role;
   final Value<DateTime> joinedAt;
   final Value<bool> isActive;
+  final Value<DateTime?> updatedAt;
   const WalletMembersCompanion({
     this.id = const Value.absent(),
+    this.uuid = const Value.absent(),
     this.walletId = const Value.absent(),
     this.accountId = const Value.absent(),
     this.userId = const Value.absent(),
     this.role = const Value.absent(),
     this.joinedAt = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   });
   WalletMembersCompanion.insert({
     this.id = const Value.absent(),
+    this.uuid = const Value.absent(),
     required int walletId,
     required int accountId,
     this.userId = const Value.absent(),
     required WalletRole role,
     this.joinedAt = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   }) : walletId = Value(walletId),
        accountId = Value(accountId),
        role = Value(role);
   static Insertable<WalletMember> custom({
     Expression<int>? id,
+    Expression<String>? uuid,
     Expression<int>? walletId,
     Expression<int>? accountId,
     Expression<int>? userId,
     Expression<String>? role,
     Expression<DateTime>? joinedAt,
     Expression<bool>? isActive,
+    Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (uuid != null) 'uuid': uuid,
       if (walletId != null) 'wallet_id': walletId,
       if (accountId != null) 'account_id': accountId,
       if (userId != null) 'user_id': userId,
       if (role != null) 'role': role,
       if (joinedAt != null) 'joined_at': joinedAt,
       if (isActive != null) 'is_active': isActive,
+      if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
 
   WalletMembersCompanion copyWith({
     Value<int>? id,
+    Value<String>? uuid,
     Value<int>? walletId,
     Value<int>? accountId,
     Value<int?>? userId,
     Value<WalletRole>? role,
     Value<DateTime>? joinedAt,
     Value<bool>? isActive,
+    Value<DateTime?>? updatedAt,
   }) {
     return WalletMembersCompanion(
       id: id ?? this.id,
+      uuid: uuid ?? this.uuid,
       walletId: walletId ?? this.walletId,
       accountId: accountId ?? this.accountId,
       userId: userId ?? this.userId,
       role: role ?? this.role,
       joinedAt: joinedAt ?? this.joinedAt,
       isActive: isActive ?? this.isActive,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -3748,6 +3850,9 @@ class WalletMembersCompanion extends UpdateCompanion<WalletMember> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<int>(id.value);
+    }
+    if (uuid.present) {
+      map['uuid'] = Variable<String>(uuid.value);
     }
     if (walletId.present) {
       map['wallet_id'] = Variable<int>(walletId.value);
@@ -3769,6 +3874,9 @@ class WalletMembersCompanion extends UpdateCompanion<WalletMember> {
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
     return map;
   }
 
@@ -3776,12 +3884,14 @@ class WalletMembersCompanion extends UpdateCompanion<WalletMember> {
   String toString() {
     return (StringBuffer('WalletMembersCompanion(')
           ..write('id: $id, ')
+          ..write('uuid: $uuid, ')
           ..write('walletId: $walletId, ')
           ..write('accountId: $accountId, ')
           ..write('userId: $userId, ')
           ..write('role: $role, ')
           ..write('joinedAt: $joinedAt, ')
-          ..write('isActive: $isActive')
+          ..write('isActive: $isActive, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -3917,6 +4027,18 @@ class $WalletNotificationsTable extends WalletNotifications
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now(),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3929,6 +4051,7 @@ class $WalletNotificationsTable extends WalletNotifications
     createdAt,
     readAt,
     dismissedAt,
+    updatedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4005,6 +4128,12 @@ class $WalletNotificationsTable extends WalletNotifications
         ),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -4056,6 +4185,10 @@ class $WalletNotificationsTable extends WalletNotifications
         DriftSqlType.dateTime,
         data['${effectivePrefix}dismissed_at'],
       ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
     );
   }
 
@@ -4080,6 +4213,13 @@ class WalletNotification extends DataClass
   final DateTime createdAt;
   final DateTime? readAt;
   final DateTime? dismissedAt;
+
+  /// Sync watermark: rows carry their last modification time so the payload
+  /// only includes changes since the last cutoff (payload compaction, v25).
+  /// Nullable so the v25 ALTER TABLE ADD COLUMN is legal on populated tables;
+  /// drift fills real timestamps on every insert via clientDefault, and the
+  /// v25 migration backfills the NULL rows.
+  final DateTime? updatedAt;
   const WalletNotification({
     required this.id,
     required this.walletId,
@@ -4091,6 +4231,7 @@ class WalletNotification extends DataClass
     required this.createdAt,
     this.readAt,
     this.dismissedAt,
+    this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4117,6 +4258,9 @@ class WalletNotification extends DataClass
     if (!nullToAbsent || dismissedAt != null) {
       map['dismissed_at'] = Variable<DateTime>(dismissedAt);
     }
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
     return map;
   }
 
@@ -4140,6 +4284,9 @@ class WalletNotification extends DataClass
       dismissedAt: dismissedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(dismissedAt),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
     );
   }
 
@@ -4161,6 +4308,7 @@ class WalletNotification extends DataClass
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       readAt: serializer.fromJson<DateTime?>(json['readAt']),
       dismissedAt: serializer.fromJson<DateTime?>(json['dismissedAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
   }
   @override
@@ -4179,6 +4327,7 @@ class WalletNotification extends DataClass
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'readAt': serializer.toJson<DateTime?>(readAt),
       'dismissedAt': serializer.toJson<DateTime?>(dismissedAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
   }
 
@@ -4193,6 +4342,7 @@ class WalletNotification extends DataClass
     DateTime? createdAt,
     Value<DateTime?> readAt = const Value.absent(),
     Value<DateTime?> dismissedAt = const Value.absent(),
+    Value<DateTime?> updatedAt = const Value.absent(),
   }) => WalletNotification(
     id: id ?? this.id,
     walletId: walletId ?? this.walletId,
@@ -4206,6 +4356,7 @@ class WalletNotification extends DataClass
     createdAt: createdAt ?? this.createdAt,
     readAt: readAt.present ? readAt.value : this.readAt,
     dismissedAt: dismissedAt.present ? dismissedAt.value : this.dismissedAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
   WalletNotification copyWithCompanion(WalletNotificationsCompanion data) {
     return WalletNotification(
@@ -4223,6 +4374,7 @@ class WalletNotification extends DataClass
       dismissedAt: data.dismissedAt.present
           ? data.dismissedAt.value
           : this.dismissedAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -4238,7 +4390,8 @@ class WalletNotification extends DataClass
           ..write('relatedEntityId: $relatedEntityId, ')
           ..write('createdAt: $createdAt, ')
           ..write('readAt: $readAt, ')
-          ..write('dismissedAt: $dismissedAt')
+          ..write('dismissedAt: $dismissedAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -4255,6 +4408,7 @@ class WalletNotification extends DataClass
     createdAt,
     readAt,
     dismissedAt,
+    updatedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -4269,7 +4423,8 @@ class WalletNotification extends DataClass
           other.relatedEntityId == this.relatedEntityId &&
           other.createdAt == this.createdAt &&
           other.readAt == this.readAt &&
-          other.dismissedAt == this.dismissedAt);
+          other.dismissedAt == this.dismissedAt &&
+          other.updatedAt == this.updatedAt);
 }
 
 class WalletNotificationsCompanion extends UpdateCompanion<WalletNotification> {
@@ -4283,6 +4438,7 @@ class WalletNotificationsCompanion extends UpdateCompanion<WalletNotification> {
   final Value<DateTime> createdAt;
   final Value<DateTime?> readAt;
   final Value<DateTime?> dismissedAt;
+  final Value<DateTime?> updatedAt;
   const WalletNotificationsCompanion({
     this.id = const Value.absent(),
     this.walletId = const Value.absent(),
@@ -4294,6 +4450,7 @@ class WalletNotificationsCompanion extends UpdateCompanion<WalletNotification> {
     this.createdAt = const Value.absent(),
     this.readAt = const Value.absent(),
     this.dismissedAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   });
   WalletNotificationsCompanion.insert({
     this.id = const Value.absent(),
@@ -4306,6 +4463,7 @@ class WalletNotificationsCompanion extends UpdateCompanion<WalletNotification> {
     this.createdAt = const Value.absent(),
     this.readAt = const Value.absent(),
     this.dismissedAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   }) : walletId = Value(walletId),
        type = Value(type),
        title = Value(title),
@@ -4321,6 +4479,7 @@ class WalletNotificationsCompanion extends UpdateCompanion<WalletNotification> {
     Expression<DateTime>? createdAt,
     Expression<DateTime>? readAt,
     Expression<DateTime>? dismissedAt,
+    Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -4333,6 +4492,7 @@ class WalletNotificationsCompanion extends UpdateCompanion<WalletNotification> {
       if (createdAt != null) 'created_at': createdAt,
       if (readAt != null) 'read_at': readAt,
       if (dismissedAt != null) 'dismissed_at': dismissedAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
 
@@ -4347,6 +4507,7 @@ class WalletNotificationsCompanion extends UpdateCompanion<WalletNotification> {
     Value<DateTime>? createdAt,
     Value<DateTime?>? readAt,
     Value<DateTime?>? dismissedAt,
+    Value<DateTime?>? updatedAt,
   }) {
     return WalletNotificationsCompanion(
       id: id ?? this.id,
@@ -4359,6 +4520,7 @@ class WalletNotificationsCompanion extends UpdateCompanion<WalletNotification> {
       createdAt: createdAt ?? this.createdAt,
       readAt: readAt ?? this.readAt,
       dismissedAt: dismissedAt ?? this.dismissedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -4397,6 +4559,9 @@ class WalletNotificationsCompanion extends UpdateCompanion<WalletNotification> {
     if (dismissedAt.present) {
       map['dismissed_at'] = Variable<DateTime>(dismissedAt.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
     return map;
   }
 
@@ -4412,7 +4577,8 @@ class WalletNotificationsCompanion extends UpdateCompanion<WalletNotification> {
           ..write('relatedEntityId: $relatedEntityId, ')
           ..write('createdAt: $createdAt, ')
           ..write('readAt: $readAt, ')
-          ..write('dismissedAt: $dismissedAt')
+          ..write('dismissedAt: $dismissedAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -7458,6 +7624,18 @@ class $WalletAllowancePaymentsTable extends WalletAllowancePayments
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now(),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -7466,6 +7644,7 @@ class $WalletAllowancePaymentsTable extends WalletAllowancePayments
     amount,
     paidDate,
     notes,
+    updatedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -7513,6 +7692,12 @@ class $WalletAllowancePaymentsTable extends WalletAllowancePayments
         notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -7548,6 +7733,10 @@ class $WalletAllowancePaymentsTable extends WalletAllowancePayments
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
       ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
     );
   }
 
@@ -7567,6 +7756,13 @@ class WalletAllowancePayment extends DataClass
   final double amount;
   final DateTime paidDate;
   final String? notes;
+
+  /// Sync watermark: rows carry their last modification time so the payload
+  /// only includes changes since the last cutoff (payload compaction, v25).
+  /// Nullable so the v25 ALTER TABLE ADD COLUMN is legal on populated tables;
+  /// drift fills real timestamps on every insert via clientDefault, and the
+  /// v25 migration backfills the NULL rows.
+  final DateTime? updatedAt;
   const WalletAllowancePayment({
     required this.id,
     required this.allowanceId,
@@ -7574,6 +7770,7 @@ class WalletAllowancePayment extends DataClass
     required this.amount,
     required this.paidDate,
     this.notes,
+    this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -7590,6 +7787,9 @@ class WalletAllowancePayment extends DataClass
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
     }
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
     return map;
   }
 
@@ -7603,6 +7803,9 @@ class WalletAllowancePayment extends DataClass
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
     );
   }
 
@@ -7618,6 +7821,7 @@ class WalletAllowancePayment extends DataClass
       amount: serializer.fromJson<double>(json['amount']),
       paidDate: serializer.fromJson<DateTime>(json['paidDate']),
       notes: serializer.fromJson<String?>(json['notes']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
   }
   @override
@@ -7630,6 +7834,7 @@ class WalletAllowancePayment extends DataClass
       'amount': serializer.toJson<double>(amount),
       'paidDate': serializer.toJson<DateTime>(paidDate),
       'notes': serializer.toJson<String?>(notes),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
   }
 
@@ -7640,6 +7845,7 @@ class WalletAllowancePayment extends DataClass
     double? amount,
     DateTime? paidDate,
     Value<String?> notes = const Value.absent(),
+    Value<DateTime?> updatedAt = const Value.absent(),
   }) => WalletAllowancePayment(
     id: id ?? this.id,
     allowanceId: allowanceId ?? this.allowanceId,
@@ -7647,6 +7853,7 @@ class WalletAllowancePayment extends DataClass
     amount: amount ?? this.amount,
     paidDate: paidDate ?? this.paidDate,
     notes: notes.present ? notes.value : this.notes,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
   WalletAllowancePayment copyWithCompanion(
     WalletAllowancePaymentsCompanion data,
@@ -7660,6 +7867,7 @@ class WalletAllowancePayment extends DataClass
       amount: data.amount.present ? data.amount.value : this.amount,
       paidDate: data.paidDate.present ? data.paidDate.value : this.paidDate,
       notes: data.notes.present ? data.notes.value : this.notes,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -7671,14 +7879,22 @@ class WalletAllowancePayment extends DataClass
           ..write('memberId: $memberId, ')
           ..write('amount: $amount, ')
           ..write('paidDate: $paidDate, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, allowanceId, memberId, amount, paidDate, notes);
+  int get hashCode => Object.hash(
+    id,
+    allowanceId,
+    memberId,
+    amount,
+    paidDate,
+    notes,
+    updatedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -7688,7 +7904,8 @@ class WalletAllowancePayment extends DataClass
           other.memberId == this.memberId &&
           other.amount == this.amount &&
           other.paidDate == this.paidDate &&
-          other.notes == this.notes);
+          other.notes == this.notes &&
+          other.updatedAt == this.updatedAt);
 }
 
 class WalletAllowancePaymentsCompanion
@@ -7699,6 +7916,7 @@ class WalletAllowancePaymentsCompanion
   final Value<double> amount;
   final Value<DateTime> paidDate;
   final Value<String?> notes;
+  final Value<DateTime?> updatedAt;
   const WalletAllowancePaymentsCompanion({
     this.id = const Value.absent(),
     this.allowanceId = const Value.absent(),
@@ -7706,6 +7924,7 @@ class WalletAllowancePaymentsCompanion
     this.amount = const Value.absent(),
     this.paidDate = const Value.absent(),
     this.notes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   });
   WalletAllowancePaymentsCompanion.insert({
     this.id = const Value.absent(),
@@ -7714,6 +7933,7 @@ class WalletAllowancePaymentsCompanion
     required double amount,
     this.paidDate = const Value.absent(),
     this.notes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   }) : allowanceId = Value(allowanceId),
        memberId = Value(memberId),
        amount = Value(amount);
@@ -7724,6 +7944,7 @@ class WalletAllowancePaymentsCompanion
     Expression<int>? amount,
     Expression<DateTime>? paidDate,
     Expression<String>? notes,
+    Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -7732,6 +7953,7 @@ class WalletAllowancePaymentsCompanion
       if (amount != null) 'amount': amount,
       if (paidDate != null) 'paid_date': paidDate,
       if (notes != null) 'notes': notes,
+      if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
 
@@ -7742,6 +7964,7 @@ class WalletAllowancePaymentsCompanion
     Value<double>? amount,
     Value<DateTime>? paidDate,
     Value<String?>? notes,
+    Value<DateTime?>? updatedAt,
   }) {
     return WalletAllowancePaymentsCompanion(
       id: id ?? this.id,
@@ -7750,6 +7973,7 @@ class WalletAllowancePaymentsCompanion
       amount: amount ?? this.amount,
       paidDate: paidDate ?? this.paidDate,
       notes: notes ?? this.notes,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -7776,6 +8000,9 @@ class WalletAllowancePaymentsCompanion
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
     return map;
   }
 
@@ -7787,7 +8014,8 @@ class WalletAllowancePaymentsCompanion
           ..write('memberId: $memberId, ')
           ..write('amount: $amount, ')
           ..write('paidDate: $paidDate, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -7920,6 +8148,18 @@ class $WalletSettlementsTable extends WalletSettlements
     requiredDuringInsert: false,
     clientDefault: () => DateTime.now(),
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now(),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -7932,6 +8172,7 @@ class $WalletSettlementsTable extends WalletSettlements
     notes,
     createdByAccountId,
     createdAt,
+    updatedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8014,6 +8255,12 @@ class $WalletSettlementsTable extends WalletSettlements
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -8065,6 +8312,10 @@ class $WalletSettlementsTable extends WalletSettlements
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
     );
   }
 
@@ -8088,6 +8339,13 @@ class WalletSettlement extends DataClass
   final String? notes;
   final int? createdByAccountId;
   final DateTime createdAt;
+
+  /// Sync watermark: rows carry their last modification time so the payload
+  /// only includes changes since the last cutoff (payload compaction, v25).
+  /// Nullable so the v25 ALTER TABLE ADD COLUMN is legal on populated tables;
+  /// drift fills real timestamps on every insert via clientDefault, and the
+  /// v25 migration backfills the NULL rows.
+  final DateTime? updatedAt;
   const WalletSettlement({
     required this.id,
     required this.walletId,
@@ -8099,6 +8357,7 @@ class WalletSettlement extends DataClass
     this.notes,
     this.createdByAccountId,
     required this.createdAt,
+    this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8121,6 +8380,9 @@ class WalletSettlement extends DataClass
       map['created_by_account_id'] = Variable<int>(createdByAccountId);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
     return map;
   }
 
@@ -8140,6 +8402,9 @@ class WalletSettlement extends DataClass
           ? const Value.absent()
           : Value(createdByAccountId),
       createdAt: Value(createdAt),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
     );
   }
 
@@ -8159,6 +8424,7 @@ class WalletSettlement extends DataClass
       notes: serializer.fromJson<String?>(json['notes']),
       createdByAccountId: serializer.fromJson<int?>(json['createdByAccountId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
   }
   @override
@@ -8175,6 +8441,7 @@ class WalletSettlement extends DataClass
       'notes': serializer.toJson<String?>(notes),
       'createdByAccountId': serializer.toJson<int?>(createdByAccountId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
   }
 
@@ -8189,6 +8456,7 @@ class WalletSettlement extends DataClass
     Value<String?> notes = const Value.absent(),
     Value<int?> createdByAccountId = const Value.absent(),
     DateTime? createdAt,
+    Value<DateTime?> updatedAt = const Value.absent(),
   }) => WalletSettlement(
     id: id ?? this.id,
     walletId: walletId ?? this.walletId,
@@ -8202,6 +8470,7 @@ class WalletSettlement extends DataClass
         ? createdByAccountId.value
         : this.createdByAccountId,
     createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
   WalletSettlement copyWithCompanion(WalletSettlementsCompanion data) {
     return WalletSettlement(
@@ -8223,6 +8492,7 @@ class WalletSettlement extends DataClass
           ? data.createdByAccountId.value
           : this.createdByAccountId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -8238,7 +8508,8 @@ class WalletSettlement extends DataClass
           ..write('settlementDate: $settlementDate, ')
           ..write('notes: $notes, ')
           ..write('createdByAccountId: $createdByAccountId, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -8255,6 +8526,7 @@ class WalletSettlement extends DataClass
     notes,
     createdByAccountId,
     createdAt,
+    updatedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -8269,7 +8541,8 @@ class WalletSettlement extends DataClass
           other.settlementDate == this.settlementDate &&
           other.notes == this.notes &&
           other.createdByAccountId == this.createdByAccountId &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
 }
 
 class WalletSettlementsCompanion extends UpdateCompanion<WalletSettlement> {
@@ -8283,6 +8556,7 @@ class WalletSettlementsCompanion extends UpdateCompanion<WalletSettlement> {
   final Value<String?> notes;
   final Value<int?> createdByAccountId;
   final Value<DateTime> createdAt;
+  final Value<DateTime?> updatedAt;
   const WalletSettlementsCompanion({
     this.id = const Value.absent(),
     this.walletId = const Value.absent(),
@@ -8294,6 +8568,7 @@ class WalletSettlementsCompanion extends UpdateCompanion<WalletSettlement> {
     this.notes = const Value.absent(),
     this.createdByAccountId = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   });
   WalletSettlementsCompanion.insert({
     this.id = const Value.absent(),
@@ -8306,6 +8581,7 @@ class WalletSettlementsCompanion extends UpdateCompanion<WalletSettlement> {
     this.notes = const Value.absent(),
     this.createdByAccountId = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   }) : walletId = Value(walletId),
        payerMemberId = Value(payerMemberId),
        receiverMemberId = Value(receiverMemberId),
@@ -8321,6 +8597,7 @@ class WalletSettlementsCompanion extends UpdateCompanion<WalletSettlement> {
     Expression<String>? notes,
     Expression<int>? createdByAccountId,
     Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -8334,6 +8611,7 @@ class WalletSettlementsCompanion extends UpdateCompanion<WalletSettlement> {
       if (createdByAccountId != null)
         'created_by_account_id': createdByAccountId,
       if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
 
@@ -8348,6 +8626,7 @@ class WalletSettlementsCompanion extends UpdateCompanion<WalletSettlement> {
     Value<String?>? notes,
     Value<int?>? createdByAccountId,
     Value<DateTime>? createdAt,
+    Value<DateTime?>? updatedAt,
   }) {
     return WalletSettlementsCompanion(
       id: id ?? this.id,
@@ -8360,6 +8639,7 @@ class WalletSettlementsCompanion extends UpdateCompanion<WalletSettlement> {
       notes: notes ?? this.notes,
       createdByAccountId: createdByAccountId ?? this.createdByAccountId,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -8398,6 +8678,9 @@ class WalletSettlementsCompanion extends UpdateCompanion<WalletSettlement> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
     return map;
   }
 
@@ -8413,7 +8696,8 @@ class WalletSettlementsCompanion extends UpdateCompanion<WalletSettlement> {
           ..write('settlementDate: $settlementDate, ')
           ..write('notes: $notes, ')
           ..write('createdByAccountId: $createdByAccountId, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -8545,6 +8829,18 @@ class $WalletInvitationsTable extends WalletInvitations
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now(),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -8557,6 +8853,7 @@ class $WalletInvitationsTable extends WalletInvitations
     createdAt,
     expiresAt,
     respondedAt,
+    updatedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8625,6 +8922,12 @@ class $WalletInvitationsTable extends WalletInvitations
         ),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -8678,6 +8981,10 @@ class $WalletInvitationsTable extends WalletInvitations
         DriftSqlType.dateTime,
         data['${effectivePrefix}responded_at'],
       ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
     );
   }
 
@@ -8704,6 +9011,13 @@ class WalletInvitation extends DataClass
   final DateTime createdAt;
   final DateTime? expiresAt;
   final DateTime? respondedAt;
+
+  /// Sync watermark: rows carry their last modification time so the payload
+  /// only includes changes since the last cutoff (payload compaction, v25).
+  /// Nullable so the v25 ALTER TABLE ADD COLUMN is legal on populated tables;
+  /// drift fills real timestamps on every insert via clientDefault, and the
+  /// v25 migration backfills the NULL rows.
+  final DateTime? updatedAt;
   const WalletInvitation({
     required this.id,
     required this.token,
@@ -8715,6 +9029,7 @@ class WalletInvitation extends DataClass
     required this.createdAt,
     this.expiresAt,
     this.respondedAt,
+    this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8743,6 +9058,9 @@ class WalletInvitation extends DataClass
     if (!nullToAbsent || respondedAt != null) {
       map['responded_at'] = Variable<DateTime>(respondedAt);
     }
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
     return map;
   }
 
@@ -8764,6 +9082,9 @@ class WalletInvitation extends DataClass
       respondedAt: respondedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(respondedAt),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
     );
   }
 
@@ -8787,6 +9108,7 @@ class WalletInvitation extends DataClass
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       expiresAt: serializer.fromJson<DateTime?>(json['expiresAt']),
       respondedAt: serializer.fromJson<DateTime?>(json['respondedAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
   }
   @override
@@ -8807,6 +9129,7 @@ class WalletInvitation extends DataClass
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'expiresAt': serializer.toJson<DateTime?>(expiresAt),
       'respondedAt': serializer.toJson<DateTime?>(respondedAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
   }
 
@@ -8821,6 +9144,7 @@ class WalletInvitation extends DataClass
     DateTime? createdAt,
     Value<DateTime?> expiresAt = const Value.absent(),
     Value<DateTime?> respondedAt = const Value.absent(),
+    Value<DateTime?> updatedAt = const Value.absent(),
   }) => WalletInvitation(
     id: id ?? this.id,
     token: token ?? this.token,
@@ -8834,6 +9158,7 @@ class WalletInvitation extends DataClass
     createdAt: createdAt ?? this.createdAt,
     expiresAt: expiresAt.present ? expiresAt.value : this.expiresAt,
     respondedAt: respondedAt.present ? respondedAt.value : this.respondedAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
   WalletInvitation copyWithCompanion(WalletInvitationsCompanion data) {
     return WalletInvitation(
@@ -8851,6 +9176,7 @@ class WalletInvitation extends DataClass
       respondedAt: data.respondedAt.present
           ? data.respondedAt.value
           : this.respondedAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -8866,7 +9192,8 @@ class WalletInvitation extends DataClass
           ..write('role: $role, ')
           ..write('createdAt: $createdAt, ')
           ..write('expiresAt: $expiresAt, ')
-          ..write('respondedAt: $respondedAt')
+          ..write('respondedAt: $respondedAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -8883,6 +9210,7 @@ class WalletInvitation extends DataClass
     createdAt,
     expiresAt,
     respondedAt,
+    updatedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -8897,7 +9225,8 @@ class WalletInvitation extends DataClass
           other.role == this.role &&
           other.createdAt == this.createdAt &&
           other.expiresAt == this.expiresAt &&
-          other.respondedAt == this.respondedAt);
+          other.respondedAt == this.respondedAt &&
+          other.updatedAt == this.updatedAt);
 }
 
 class WalletInvitationsCompanion extends UpdateCompanion<WalletInvitation> {
@@ -8911,6 +9240,7 @@ class WalletInvitationsCompanion extends UpdateCompanion<WalletInvitation> {
   final Value<DateTime> createdAt;
   final Value<DateTime?> expiresAt;
   final Value<DateTime?> respondedAt;
+  final Value<DateTime?> updatedAt;
   const WalletInvitationsCompanion({
     this.id = const Value.absent(),
     this.token = const Value.absent(),
@@ -8922,6 +9252,7 @@ class WalletInvitationsCompanion extends UpdateCompanion<WalletInvitation> {
     this.createdAt = const Value.absent(),
     this.expiresAt = const Value.absent(),
     this.respondedAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   });
   WalletInvitationsCompanion.insert({
     this.id = const Value.absent(),
@@ -8934,6 +9265,7 @@ class WalletInvitationsCompanion extends UpdateCompanion<WalletInvitation> {
     this.createdAt = const Value.absent(),
     this.expiresAt = const Value.absent(),
     this.respondedAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   }) : walletId = Value(walletId),
        accountId = Value(accountId),
        status = Value(status),
@@ -8949,6 +9281,7 @@ class WalletInvitationsCompanion extends UpdateCompanion<WalletInvitation> {
     Expression<DateTime>? createdAt,
     Expression<DateTime>? expiresAt,
     Expression<DateTime>? respondedAt,
+    Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -8962,6 +9295,7 @@ class WalletInvitationsCompanion extends UpdateCompanion<WalletInvitation> {
       if (createdAt != null) 'created_at': createdAt,
       if (expiresAt != null) 'expires_at': expiresAt,
       if (respondedAt != null) 'responded_at': respondedAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
 
@@ -8976,6 +9310,7 @@ class WalletInvitationsCompanion extends UpdateCompanion<WalletInvitation> {
     Value<DateTime>? createdAt,
     Value<DateTime?>? expiresAt,
     Value<DateTime?>? respondedAt,
+    Value<DateTime?>? updatedAt,
   }) {
     return WalletInvitationsCompanion(
       id: id ?? this.id,
@@ -8988,6 +9323,7 @@ class WalletInvitationsCompanion extends UpdateCompanion<WalletInvitation> {
       createdAt: createdAt ?? this.createdAt,
       expiresAt: expiresAt ?? this.expiresAt,
       respondedAt: respondedAt ?? this.respondedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -9028,6 +9364,9 @@ class WalletInvitationsCompanion extends UpdateCompanion<WalletInvitation> {
     if (respondedAt.present) {
       map['responded_at'] = Variable<DateTime>(respondedAt.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
     return map;
   }
 
@@ -9043,7 +9382,8 @@ class WalletInvitationsCompanion extends UpdateCompanion<WalletInvitation> {
           ..write('role: $role, ')
           ..write('createdAt: $createdAt, ')
           ..write('expiresAt: $expiresAt, ')
-          ..write('respondedAt: $respondedAt')
+          ..write('respondedAt: $respondedAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -9758,6 +10098,18 @@ class $WalletGoalContributionsTable extends WalletGoalContributions
         requiredDuringInsert: false,
         clientDefault: () => DateTime.now(),
       );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now(),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -9766,6 +10118,7 @@ class $WalletGoalContributionsTable extends WalletGoalContributions
     contributedByAccountId,
     amount,
     contributedAt,
+    updatedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -9816,6 +10169,12 @@ class $WalletGoalContributionsTable extends WalletGoalContributions
         ),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -9851,6 +10210,10 @@ class $WalletGoalContributionsTable extends WalletGoalContributions
         DriftSqlType.dateTime,
         data['${effectivePrefix}contributed_at'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
     );
   }
 
@@ -9870,6 +10233,13 @@ class WalletGoalContribution extends DataClass
   final int? contributedByAccountId;
   final double amount;
   final DateTime contributedAt;
+
+  /// Sync watermark: rows carry their last modification time so the payload
+  /// only includes changes since the last cutoff (payload compaction, v25).
+  /// Nullable so the v25 ALTER TABLE ADD COLUMN is legal on populated tables;
+  /// drift fills real timestamps on every insert via clientDefault, and the
+  /// v25 migration backfills the NULL rows.
+  final DateTime? updatedAt;
   const WalletGoalContribution({
     required this.id,
     required this.walletId,
@@ -9877,6 +10247,7 @@ class WalletGoalContribution extends DataClass
     this.contributedByAccountId,
     required this.amount,
     required this.contributedAt,
+    this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -9893,6 +10264,9 @@ class WalletGoalContribution extends DataClass
       );
     }
     map['contributed_at'] = Variable<DateTime>(contributedAt);
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
     return map;
   }
 
@@ -9906,6 +10280,9 @@ class WalletGoalContribution extends DataClass
           : Value(contributedByAccountId),
       amount: Value(amount),
       contributedAt: Value(contributedAt),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
     );
   }
 
@@ -9923,6 +10300,7 @@ class WalletGoalContribution extends DataClass
       ),
       amount: serializer.fromJson<double>(json['amount']),
       contributedAt: serializer.fromJson<DateTime>(json['contributedAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
   }
   @override
@@ -9935,6 +10313,7 @@ class WalletGoalContribution extends DataClass
       'contributedByAccountId': serializer.toJson<int?>(contributedByAccountId),
       'amount': serializer.toJson<double>(amount),
       'contributedAt': serializer.toJson<DateTime>(contributedAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
   }
 
@@ -9945,6 +10324,7 @@ class WalletGoalContribution extends DataClass
     Value<int?> contributedByAccountId = const Value.absent(),
     double? amount,
     DateTime? contributedAt,
+    Value<DateTime?> updatedAt = const Value.absent(),
   }) => WalletGoalContribution(
     id: id ?? this.id,
     walletId: walletId ?? this.walletId,
@@ -9954,6 +10334,7 @@ class WalletGoalContribution extends DataClass
         : this.contributedByAccountId,
     amount: amount ?? this.amount,
     contributedAt: contributedAt ?? this.contributedAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
   WalletGoalContribution copyWithCompanion(
     WalletGoalContributionsCompanion data,
@@ -9969,6 +10350,7 @@ class WalletGoalContribution extends DataClass
       contributedAt: data.contributedAt.present
           ? data.contributedAt.value
           : this.contributedAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -9980,7 +10362,8 @@ class WalletGoalContribution extends DataClass
           ..write('goalId: $goalId, ')
           ..write('contributedByAccountId: $contributedByAccountId, ')
           ..write('amount: $amount, ')
-          ..write('contributedAt: $contributedAt')
+          ..write('contributedAt: $contributedAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -9993,6 +10376,7 @@ class WalletGoalContribution extends DataClass
     contributedByAccountId,
     amount,
     contributedAt,
+    updatedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -10003,7 +10387,8 @@ class WalletGoalContribution extends DataClass
           other.goalId == this.goalId &&
           other.contributedByAccountId == this.contributedByAccountId &&
           other.amount == this.amount &&
-          other.contributedAt == this.contributedAt);
+          other.contributedAt == this.contributedAt &&
+          other.updatedAt == this.updatedAt);
 }
 
 class WalletGoalContributionsCompanion
@@ -10014,6 +10399,7 @@ class WalletGoalContributionsCompanion
   final Value<int?> contributedByAccountId;
   final Value<double> amount;
   final Value<DateTime> contributedAt;
+  final Value<DateTime?> updatedAt;
   const WalletGoalContributionsCompanion({
     this.id = const Value.absent(),
     this.walletId = const Value.absent(),
@@ -10021,6 +10407,7 @@ class WalletGoalContributionsCompanion
     this.contributedByAccountId = const Value.absent(),
     this.amount = const Value.absent(),
     this.contributedAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   });
   WalletGoalContributionsCompanion.insert({
     this.id = const Value.absent(),
@@ -10029,6 +10416,7 @@ class WalletGoalContributionsCompanion
     this.contributedByAccountId = const Value.absent(),
     required double amount,
     this.contributedAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   }) : walletId = Value(walletId),
        goalId = Value(goalId),
        amount = Value(amount);
@@ -10039,6 +10427,7 @@ class WalletGoalContributionsCompanion
     Expression<int>? contributedByAccountId,
     Expression<int>? amount,
     Expression<DateTime>? contributedAt,
+    Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -10048,6 +10437,7 @@ class WalletGoalContributionsCompanion
         'contributed_by_account_id': contributedByAccountId,
       if (amount != null) 'amount': amount,
       if (contributedAt != null) 'contributed_at': contributedAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
 
@@ -10058,6 +10448,7 @@ class WalletGoalContributionsCompanion
     Value<int?>? contributedByAccountId,
     Value<double>? amount,
     Value<DateTime>? contributedAt,
+    Value<DateTime?>? updatedAt,
   }) {
     return WalletGoalContributionsCompanion(
       id: id ?? this.id,
@@ -10067,6 +10458,7 @@ class WalletGoalContributionsCompanion
           contributedByAccountId ?? this.contributedByAccountId,
       amount: amount ?? this.amount,
       contributedAt: contributedAt ?? this.contributedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -10095,6 +10487,9 @@ class WalletGoalContributionsCompanion
     if (contributedAt.present) {
       map['contributed_at'] = Variable<DateTime>(contributedAt.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
     return map;
   }
 
@@ -10106,7 +10501,8 @@ class WalletGoalContributionsCompanion
           ..write('goalId: $goalId, ')
           ..write('contributedByAccountId: $contributedByAccountId, ')
           ..write('amount: $amount, ')
-          ..write('contributedAt: $contributedAt')
+          ..write('contributedAt: $contributedAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -13268,6 +13664,18 @@ class $WalletExpenseSplitsTable extends WalletExpenseSplits
     requiredDuringInsert: false,
     clientDefault: () => DateTime.now(),
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now(),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -13278,6 +13686,7 @@ class $WalletExpenseSplitsTable extends WalletExpenseSplits
     splitMethod,
     createdByAccountId,
     createdAt,
+    updatedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -13345,6 +13754,12 @@ class $WalletExpenseSplitsTable extends WalletExpenseSplits
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -13388,6 +13803,10 @@ class $WalletExpenseSplitsTable extends WalletExpenseSplits
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
     );
   }
 
@@ -13412,6 +13831,13 @@ class WalletExpenseSplit extends DataClass
   final WalletExpenseSplitMethod splitMethod;
   final int? createdByAccountId;
   final DateTime createdAt;
+
+  /// Sync watermark: rows carry their last modification time so the payload
+  /// only includes changes since the last cutoff (payload compaction, v25).
+  /// Nullable so the v25 ALTER TABLE ADD COLUMN is legal on populated tables;
+  /// drift fills real timestamps on every insert via clientDefault, and the
+  /// v25 migration backfills the NULL rows.
+  final DateTime? updatedAt;
   const WalletExpenseSplit({
     required this.id,
     required this.walletId,
@@ -13421,6 +13847,7 @@ class WalletExpenseSplit extends DataClass
     required this.splitMethod,
     this.createdByAccountId,
     required this.createdAt,
+    this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -13439,6 +13866,9 @@ class WalletExpenseSplit extends DataClass
       map['created_by_account_id'] = Variable<int>(createdByAccountId);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
     return map;
   }
 
@@ -13454,6 +13884,9 @@ class WalletExpenseSplit extends DataClass
           ? const Value.absent()
           : Value(createdByAccountId),
       createdAt: Value(createdAt),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
     );
   }
 
@@ -13473,6 +13906,7 @@ class WalletExpenseSplit extends DataClass
       ),
       createdByAccountId: serializer.fromJson<int?>(json['createdByAccountId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
   }
   @override
@@ -13489,6 +13923,7 @@ class WalletExpenseSplit extends DataClass
       ),
       'createdByAccountId': serializer.toJson<int?>(createdByAccountId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
   }
 
@@ -13501,6 +13936,7 @@ class WalletExpenseSplit extends DataClass
     WalletExpenseSplitMethod? splitMethod,
     Value<int?> createdByAccountId = const Value.absent(),
     DateTime? createdAt,
+    Value<DateTime?> updatedAt = const Value.absent(),
   }) => WalletExpenseSplit(
     id: id ?? this.id,
     walletId: walletId ?? this.walletId,
@@ -13512,6 +13948,7 @@ class WalletExpenseSplit extends DataClass
         ? createdByAccountId.value
         : this.createdByAccountId,
     createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
   WalletExpenseSplit copyWithCompanion(WalletExpenseSplitsCompanion data) {
     return WalletExpenseSplit(
@@ -13531,6 +13968,7 @@ class WalletExpenseSplit extends DataClass
           ? data.createdByAccountId.value
           : this.createdByAccountId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -13544,7 +13982,8 @@ class WalletExpenseSplit extends DataClass
           ..write('paidByMemberId: $paidByMemberId, ')
           ..write('splitMethod: $splitMethod, ')
           ..write('createdByAccountId: $createdByAccountId, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -13559,6 +13998,7 @@ class WalletExpenseSplit extends DataClass
     splitMethod,
     createdByAccountId,
     createdAt,
+    updatedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -13571,7 +14011,8 @@ class WalletExpenseSplit extends DataClass
           other.paidByMemberId == this.paidByMemberId &&
           other.splitMethod == this.splitMethod &&
           other.createdByAccountId == this.createdByAccountId &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
 }
 
 class WalletExpenseSplitsCompanion extends UpdateCompanion<WalletExpenseSplit> {
@@ -13583,6 +14024,7 @@ class WalletExpenseSplitsCompanion extends UpdateCompanion<WalletExpenseSplit> {
   final Value<WalletExpenseSplitMethod> splitMethod;
   final Value<int?> createdByAccountId;
   final Value<DateTime> createdAt;
+  final Value<DateTime?> updatedAt;
   const WalletExpenseSplitsCompanion({
     this.id = const Value.absent(),
     this.walletId = const Value.absent(),
@@ -13592,6 +14034,7 @@ class WalletExpenseSplitsCompanion extends UpdateCompanion<WalletExpenseSplit> {
     this.splitMethod = const Value.absent(),
     this.createdByAccountId = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   });
   WalletExpenseSplitsCompanion.insert({
     this.id = const Value.absent(),
@@ -13602,6 +14045,7 @@ class WalletExpenseSplitsCompanion extends UpdateCompanion<WalletExpenseSplit> {
     required WalletExpenseSplitMethod splitMethod,
     this.createdByAccountId = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   }) : walletId = Value(walletId),
        transactionId = Value(transactionId),
        paidByMemberId = Value(paidByMemberId),
@@ -13615,6 +14059,7 @@ class WalletExpenseSplitsCompanion extends UpdateCompanion<WalletExpenseSplit> {
     Expression<String>? splitMethod,
     Expression<int>? createdByAccountId,
     Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -13626,6 +14071,7 @@ class WalletExpenseSplitsCompanion extends UpdateCompanion<WalletExpenseSplit> {
       if (createdByAccountId != null)
         'created_by_account_id': createdByAccountId,
       if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
 
@@ -13638,6 +14084,7 @@ class WalletExpenseSplitsCompanion extends UpdateCompanion<WalletExpenseSplit> {
     Value<WalletExpenseSplitMethod>? splitMethod,
     Value<int?>? createdByAccountId,
     Value<DateTime>? createdAt,
+    Value<DateTime?>? updatedAt,
   }) {
     return WalletExpenseSplitsCompanion(
       id: id ?? this.id,
@@ -13648,6 +14095,7 @@ class WalletExpenseSplitsCompanion extends UpdateCompanion<WalletExpenseSplit> {
       splitMethod: splitMethod ?? this.splitMethod,
       createdByAccountId: createdByAccountId ?? this.createdByAccountId,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -13682,6 +14130,9 @@ class WalletExpenseSplitsCompanion extends UpdateCompanion<WalletExpenseSplit> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
     return map;
   }
 
@@ -13695,7 +14146,8 @@ class WalletExpenseSplitsCompanion extends UpdateCompanion<WalletExpenseSplit> {
           ..write('paidByMemberId: $paidByMemberId, ')
           ..write('splitMethod: $splitMethod, ')
           ..write('createdByAccountId: $createdByAccountId, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -17646,6 +18098,18 @@ class $WalletActivitiesTable extends WalletActivities
     requiredDuringInsert: false,
     clientDefault: () => DateTime.now(),
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now(),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -17662,6 +18126,7 @@ class $WalletActivitiesTable extends WalletActivities
     metadata,
     source,
     createdAt,
+    updatedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -17775,6 +18240,12 @@ class $WalletActivitiesTable extends WalletActivities
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -17840,6 +18311,10 @@ class $WalletActivitiesTable extends WalletActivities
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
     );
   }
 
@@ -17867,6 +18342,13 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
   final String? metadata;
   final String source;
   final DateTime createdAt;
+
+  /// Sync watermark: rows carry their last modification time so the payload
+  /// only includes changes since the last cutoff (payload compaction, v25).
+  /// Nullable so the v25 ALTER TABLE ADD COLUMN is legal on populated tables;
+  /// drift fills real timestamps on every insert via clientDefault, and the
+  /// v25 migration backfills the NULL rows.
+  final DateTime? updatedAt;
   const WalletActivity({
     required this.id,
     required this.walletId,
@@ -17882,6 +18364,7 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
     this.metadata,
     required this.source,
     required this.createdAt,
+    this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -17912,6 +18395,9 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
     }
     map['source'] = Variable<String>(source);
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
     return map;
   }
 
@@ -17943,6 +18429,9 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
           : Value(metadata),
       source: Value(source),
       createdAt: Value(createdAt),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
     );
   }
 
@@ -17966,6 +18455,7 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
       metadata: serializer.fromJson<String?>(json['metadata']),
       source: serializer.fromJson<String>(json['source']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
   }
   @override
@@ -17986,6 +18476,7 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
       'metadata': serializer.toJson<String?>(metadata),
       'source': serializer.toJson<String>(source),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
   }
 
@@ -18004,6 +18495,7 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
     Value<String?> metadata = const Value.absent(),
     String? source,
     DateTime? createdAt,
+    Value<DateTime?> updatedAt = const Value.absent(),
   }) => WalletActivity(
     id: id ?? this.id,
     walletId: walletId ?? this.walletId,
@@ -18023,6 +18515,7 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
     metadata: metadata.present ? metadata.value : this.metadata,
     source: source ?? this.source,
     createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
   WalletActivity copyWithCompanion(WalletActivitiesCompanion data) {
     return WalletActivity(
@@ -18050,6 +18543,7 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
       metadata: data.metadata.present ? data.metadata.value : this.metadata,
       source: data.source.present ? data.source.value : this.source,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -18069,7 +18563,8 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
           ..write('details: $details, ')
           ..write('metadata: $metadata, ')
           ..write('source: $source, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -18090,6 +18585,7 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
     metadata,
     source,
     createdAt,
+    updatedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -18108,7 +18604,8 @@ class WalletActivity extends DataClass implements Insertable<WalletActivity> {
           other.details == this.details &&
           other.metadata == this.metadata &&
           other.source == this.source &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
 }
 
 class WalletActivitiesCompanion extends UpdateCompanion<WalletActivity> {
@@ -18126,6 +18623,7 @@ class WalletActivitiesCompanion extends UpdateCompanion<WalletActivity> {
   final Value<String?> metadata;
   final Value<String> source;
   final Value<DateTime> createdAt;
+  final Value<DateTime?> updatedAt;
   const WalletActivitiesCompanion({
     this.id = const Value.absent(),
     this.walletId = const Value.absent(),
@@ -18141,6 +18639,7 @@ class WalletActivitiesCompanion extends UpdateCompanion<WalletActivity> {
     this.metadata = const Value.absent(),
     this.source = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   });
   WalletActivitiesCompanion.insert({
     this.id = const Value.absent(),
@@ -18157,6 +18656,7 @@ class WalletActivitiesCompanion extends UpdateCompanion<WalletActivity> {
     this.metadata = const Value.absent(),
     required String source,
     this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
   }) : walletId = Value(walletId),
        action = Value(action),
        entityType = Value(entityType),
@@ -18177,6 +18677,7 @@ class WalletActivitiesCompanion extends UpdateCompanion<WalletActivity> {
     Expression<String>? metadata,
     Expression<String>? source,
     Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -18193,6 +18694,7 @@ class WalletActivitiesCompanion extends UpdateCompanion<WalletActivity> {
       if (metadata != null) 'metadata': metadata,
       if (source != null) 'source': source,
       if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
 
@@ -18211,6 +18713,7 @@ class WalletActivitiesCompanion extends UpdateCompanion<WalletActivity> {
     Value<String?>? metadata,
     Value<String>? source,
     Value<DateTime>? createdAt,
+    Value<DateTime?>? updatedAt,
   }) {
     return WalletActivitiesCompanion(
       id: id ?? this.id,
@@ -18227,6 +18730,7 @@ class WalletActivitiesCompanion extends UpdateCompanion<WalletActivity> {
       metadata: metadata ?? this.metadata,
       source: source ?? this.source,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -18275,6 +18779,9 @@ class WalletActivitiesCompanion extends UpdateCompanion<WalletActivity> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
     return map;
   }
 
@@ -18294,7 +18801,8 @@ class WalletActivitiesCompanion extends UpdateCompanion<WalletActivity> {
           ..write('details: $details, ')
           ..write('metadata: $metadata, ')
           ..write('source: $source, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
@@ -24886,22 +25394,26 @@ typedef $$UsersTableProcessedTableManager =
 typedef $$WalletMembersTableCreateCompanionBuilder =
     WalletMembersCompanion Function({
       Value<int> id,
+      Value<String> uuid,
       required int walletId,
       required int accountId,
       Value<int?> userId,
       required WalletRole role,
       Value<DateTime> joinedAt,
       Value<bool> isActive,
+      Value<DateTime?> updatedAt,
     });
 typedef $$WalletMembersTableUpdateCompanionBuilder =
     WalletMembersCompanion Function({
       Value<int> id,
+      Value<String> uuid,
       Value<int> walletId,
       Value<int> accountId,
       Value<int?> userId,
       Value<WalletRole> role,
       Value<DateTime> joinedAt,
       Value<bool> isActive,
+      Value<DateTime?> updatedAt,
     });
 
 final class $$WalletMembersTableReferences
@@ -25166,6 +25678,11 @@ class $$WalletMembersTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get uuid => $composableBuilder(
+    column: $table.uuid,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnWithTypeConverterFilters<WalletRole, WalletRole, String> get role =>
       $composableBuilder(
         column: $table.role,
@@ -25179,6 +25696,11 @@ class $$WalletMembersTableFilterComposer
 
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -25444,6 +25966,11 @@ class $$WalletMembersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get uuid => $composableBuilder(
+    column: $table.uuid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get role => $composableBuilder(
     column: $table.role,
     builder: (column) => ColumnOrderings(column),
@@ -25456,6 +25983,11 @@ class $$WalletMembersTableOrderingComposer
 
   ColumnOrderings<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -25541,6 +26073,9 @@ class $$WalletMembersTableAnnotationComposer
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
+  GeneratedColumn<String> get uuid =>
+      $composableBuilder(column: $table.uuid, builder: (column) => column);
+
   GeneratedColumnWithTypeConverter<WalletRole, String> get role =>
       $composableBuilder(column: $table.role, builder: (column) => column);
 
@@ -25549,6 +26084,9 @@ class $$WalletMembersTableAnnotationComposer
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
   $$WalletsTableAnnotationComposer get walletId {
     final $$WalletsTableAnnotationComposer composer = $composerBuilder(
@@ -25842,38 +26380,46 @@ class $$WalletMembersTableTableManager
           updateCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
+                Value<String> uuid = const Value.absent(),
                 Value<int> walletId = const Value.absent(),
                 Value<int> accountId = const Value.absent(),
                 Value<int?> userId = const Value.absent(),
                 Value<WalletRole> role = const Value.absent(),
                 Value<DateTime> joinedAt = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletMembersCompanion(
                 id: id,
+                uuid: uuid,
                 walletId: walletId,
                 accountId: accountId,
                 userId: userId,
                 role: role,
                 joinedAt: joinedAt,
                 isActive: isActive,
+                updatedAt: updatedAt,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
+                Value<String> uuid = const Value.absent(),
                 required int walletId,
                 required int accountId,
                 Value<int?> userId = const Value.absent(),
                 required WalletRole role,
                 Value<DateTime> joinedAt = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletMembersCompanion.insert(
                 id: id,
+                uuid: uuid,
                 walletId: walletId,
                 accountId: accountId,
                 userId: userId,
                 role: role,
                 joinedAt: joinedAt,
                 isActive: isActive,
+                updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -26166,6 +26712,7 @@ typedef $$WalletNotificationsTableCreateCompanionBuilder =
       Value<DateTime> createdAt,
       Value<DateTime?> readAt,
       Value<DateTime?> dismissedAt,
+      Value<DateTime?> updatedAt,
     });
 typedef $$WalletNotificationsTableUpdateCompanionBuilder =
     WalletNotificationsCompanion Function({
@@ -26179,6 +26726,7 @@ typedef $$WalletNotificationsTableUpdateCompanionBuilder =
       Value<DateTime> createdAt,
       Value<DateTime?> readAt,
       Value<DateTime?> dismissedAt,
+      Value<DateTime?> updatedAt,
     });
 
 final class $$WalletNotificationsTableReferences
@@ -26290,6 +26838,11 @@ class $$WalletNotificationsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$WalletsTableFilterComposer get walletId {
     final $$WalletsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -26386,6 +26939,11 @@ class $$WalletNotificationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WalletsTableOrderingComposer get walletId {
     final $$WalletsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -26469,6 +27027,9 @@ class $$WalletNotificationsTableAnnotationComposer
     column: $table.dismissedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
   $$WalletsTableAnnotationComposer get walletId {
     final $$WalletsTableAnnotationComposer composer = $composerBuilder(
@@ -26563,6 +27124,7 @@ class $$WalletNotificationsTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> readAt = const Value.absent(),
                 Value<DateTime?> dismissedAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletNotificationsCompanion(
                 id: id,
                 walletId: walletId,
@@ -26574,6 +27136,7 @@ class $$WalletNotificationsTableTableManager
                 createdAt: createdAt,
                 readAt: readAt,
                 dismissedAt: dismissedAt,
+                updatedAt: updatedAt,
               ),
           createCompanionCallback:
               ({
@@ -26587,6 +27150,7 @@ class $$WalletNotificationsTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> readAt = const Value.absent(),
                 Value<DateTime?> dismissedAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletNotificationsCompanion.insert(
                 id: id,
                 walletId: walletId,
@@ -26598,6 +27162,7 @@ class $$WalletNotificationsTableTableManager
                 createdAt: createdAt,
                 readAt: readAt,
                 dismissedAt: dismissedAt,
+                updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -29433,6 +29998,7 @@ typedef $$WalletAllowancePaymentsTableCreateCompanionBuilder =
       required double amount,
       Value<DateTime> paidDate,
       Value<String?> notes,
+      Value<DateTime?> updatedAt,
     });
 typedef $$WalletAllowancePaymentsTableUpdateCompanionBuilder =
     WalletAllowancePaymentsCompanion Function({
@@ -29442,6 +30008,7 @@ typedef $$WalletAllowancePaymentsTableUpdateCompanionBuilder =
       Value<double> amount,
       Value<DateTime> paidDate,
       Value<String?> notes,
+      Value<DateTime?> updatedAt,
     });
 
 final class $$WalletAllowancePaymentsTableReferences
@@ -29532,6 +30099,11 @@ class $$WalletAllowancePaymentsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$WalletAllowancesTableFilterComposer get allowanceId {
     final $$WalletAllowancesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -29608,6 +30180,11 @@ class $$WalletAllowancePaymentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WalletAllowancesTableOrderingComposer get allowanceId {
     final $$WalletAllowancesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -29675,6 +30252,9 @@ class $$WalletAllowancePaymentsTableAnnotationComposer
 
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
   $$WalletAllowancesTableAnnotationComposer get allowanceId {
     final $$WalletAllowancesTableAnnotationComposer composer = $composerBuilder(
@@ -29768,6 +30348,7 @@ class $$WalletAllowancePaymentsTableTableManager
                 Value<double> amount = const Value.absent(),
                 Value<DateTime> paidDate = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletAllowancePaymentsCompanion(
                 id: id,
                 allowanceId: allowanceId,
@@ -29775,6 +30356,7 @@ class $$WalletAllowancePaymentsTableTableManager
                 amount: amount,
                 paidDate: paidDate,
                 notes: notes,
+                updatedAt: updatedAt,
               ),
           createCompanionCallback:
               ({
@@ -29784,6 +30366,7 @@ class $$WalletAllowancePaymentsTableTableManager
                 required double amount,
                 Value<DateTime> paidDate = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletAllowancePaymentsCompanion.insert(
                 id: id,
                 allowanceId: allowanceId,
@@ -29791,6 +30374,7 @@ class $$WalletAllowancePaymentsTableTableManager
                 amount: amount,
                 paidDate: paidDate,
                 notes: notes,
+                updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -29888,6 +30472,7 @@ typedef $$WalletSettlementsTableCreateCompanionBuilder =
       Value<String?> notes,
       Value<int?> createdByAccountId,
       Value<DateTime> createdAt,
+      Value<DateTime?> updatedAt,
     });
 typedef $$WalletSettlementsTableUpdateCompanionBuilder =
     WalletSettlementsCompanion Function({
@@ -29901,6 +30486,7 @@ typedef $$WalletSettlementsTableUpdateCompanionBuilder =
       Value<String?> notes,
       Value<int?> createdByAccountId,
       Value<DateTime> createdAt,
+      Value<DateTime?> updatedAt,
     });
 
 final class $$WalletSettlementsTableReferences
@@ -30042,6 +30628,11 @@ class $$WalletSettlementsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$WalletsTableFilterComposer get walletId {
     final $$WalletsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -30174,6 +30765,11 @@ class $$WalletSettlementsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WalletsTableOrderingComposer get walletId {
     final $$WalletsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -30295,6 +30891,9 @@ class $$WalletSettlementsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
   $$WalletsTableAnnotationComposer get walletId {
     final $$WalletsTableAnnotationComposer composer = $composerBuilder(
@@ -30437,6 +31036,7 @@ class $$WalletSettlementsTableTableManager
                 Value<String?> notes = const Value.absent(),
                 Value<int?> createdByAccountId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletSettlementsCompanion(
                 id: id,
                 walletId: walletId,
@@ -30448,6 +31048,7 @@ class $$WalletSettlementsTableTableManager
                 notes: notes,
                 createdByAccountId: createdByAccountId,
                 createdAt: createdAt,
+                updatedAt: updatedAt,
               ),
           createCompanionCallback:
               ({
@@ -30461,6 +31062,7 @@ class $$WalletSettlementsTableTableManager
                 Value<String?> notes = const Value.absent(),
                 Value<int?> createdByAccountId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletSettlementsCompanion.insert(
                 id: id,
                 walletId: walletId,
@@ -30472,6 +31074,7 @@ class $$WalletSettlementsTableTableManager
                 notes: notes,
                 createdByAccountId: createdByAccountId,
                 createdAt: createdAt,
+                updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -30610,6 +31213,7 @@ typedef $$WalletInvitationsTableCreateCompanionBuilder =
       Value<DateTime> createdAt,
       Value<DateTime?> expiresAt,
       Value<DateTime?> respondedAt,
+      Value<DateTime?> updatedAt,
     });
 typedef $$WalletInvitationsTableUpdateCompanionBuilder =
     WalletInvitationsCompanion Function({
@@ -30623,6 +31227,7 @@ typedef $$WalletInvitationsTableUpdateCompanionBuilder =
       Value<DateTime> createdAt,
       Value<DateTime?> expiresAt,
       Value<DateTime?> respondedAt,
+      Value<DateTime?> updatedAt,
     });
 
 final class $$WalletInvitationsTableReferences
@@ -30749,6 +31354,11 @@ class $$WalletInvitationsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$WalletsTableFilterComposer get walletId {
     final $$WalletsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -30863,6 +31473,11 @@ class $$WalletInvitationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WalletsTableOrderingComposer get walletId {
     final $$WalletsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -30964,6 +31579,9 @@ class $$WalletInvitationsTableAnnotationComposer
     column: $table.respondedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
   $$WalletsTableAnnotationComposer get walletId {
     final $$WalletsTableAnnotationComposer composer = $composerBuilder(
@@ -31082,6 +31700,7 @@ class $$WalletInvitationsTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> expiresAt = const Value.absent(),
                 Value<DateTime?> respondedAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletInvitationsCompanion(
                 id: id,
                 token: token,
@@ -31093,6 +31712,7 @@ class $$WalletInvitationsTableTableManager
                 createdAt: createdAt,
                 expiresAt: expiresAt,
                 respondedAt: respondedAt,
+                updatedAt: updatedAt,
               ),
           createCompanionCallback:
               ({
@@ -31106,6 +31726,7 @@ class $$WalletInvitationsTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> expiresAt = const Value.absent(),
                 Value<DateTime?> respondedAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletInvitationsCompanion.insert(
                 id: id,
                 token: token,
@@ -31117,6 +31738,7 @@ class $$WalletInvitationsTableTableManager
                 createdAt: createdAt,
                 expiresAt: expiresAt,
                 respondedAt: respondedAt,
+                updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -32058,6 +32680,7 @@ typedef $$WalletGoalContributionsTableCreateCompanionBuilder =
       Value<int?> contributedByAccountId,
       required double amount,
       Value<DateTime> contributedAt,
+      Value<DateTime?> updatedAt,
     });
 typedef $$WalletGoalContributionsTableUpdateCompanionBuilder =
     WalletGoalContributionsCompanion Function({
@@ -32067,6 +32690,7 @@ typedef $$WalletGoalContributionsTableUpdateCompanionBuilder =
       Value<int?> contributedByAccountId,
       Value<double> amount,
       Value<DateTime> contributedAt,
+      Value<DateTime?> updatedAt,
     });
 
 final class $$WalletGoalContributionsTableReferences
@@ -32176,6 +32800,11 @@ class $$WalletGoalContributionsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$WalletsTableFilterComposer get walletId {
     final $$WalletsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -32270,6 +32899,11 @@ class $$WalletGoalContributionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WalletsTableOrderingComposer get walletId {
     final $$WalletsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -32359,6 +32993,9 @@ class $$WalletGoalContributionsTableAnnotationComposer
     column: $table.contributedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
   $$WalletsTableAnnotationComposer get walletId {
     final $$WalletsTableAnnotationComposer composer = $composerBuilder(
@@ -32479,6 +33116,7 @@ class $$WalletGoalContributionsTableTableManager
                 Value<int?> contributedByAccountId = const Value.absent(),
                 Value<double> amount = const Value.absent(),
                 Value<DateTime> contributedAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletGoalContributionsCompanion(
                 id: id,
                 walletId: walletId,
@@ -32486,6 +33124,7 @@ class $$WalletGoalContributionsTableTableManager
                 contributedByAccountId: contributedByAccountId,
                 amount: amount,
                 contributedAt: contributedAt,
+                updatedAt: updatedAt,
               ),
           createCompanionCallback:
               ({
@@ -32495,6 +33134,7 @@ class $$WalletGoalContributionsTableTableManager
                 Value<int?> contributedByAccountId = const Value.absent(),
                 required double amount,
                 Value<DateTime> contributedAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletGoalContributionsCompanion.insert(
                 id: id,
                 walletId: walletId,
@@ -32502,6 +33142,7 @@ class $$WalletGoalContributionsTableTableManager
                 contributedByAccountId: contributedByAccountId,
                 amount: amount,
                 contributedAt: contributedAt,
+                updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -34965,6 +35606,7 @@ typedef $$WalletExpenseSplitsTableCreateCompanionBuilder =
       required WalletExpenseSplitMethod splitMethod,
       Value<int?> createdByAccountId,
       Value<DateTime> createdAt,
+      Value<DateTime?> updatedAt,
     });
 typedef $$WalletExpenseSplitsTableUpdateCompanionBuilder =
     WalletExpenseSplitsCompanion Function({
@@ -34976,6 +35618,7 @@ typedef $$WalletExpenseSplitsTableUpdateCompanionBuilder =
       Value<WalletExpenseSplitMethod> splitMethod,
       Value<int?> createdByAccountId,
       Value<DateTime> createdAt,
+      Value<DateTime?> updatedAt,
     });
 
 final class $$WalletExpenseSplitsTableReferences
@@ -35139,6 +35782,11 @@ class $$WalletExpenseSplitsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$WalletsTableFilterComposer get walletId {
     final $$WalletsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -35288,6 +35936,11 @@ class $$WalletExpenseSplitsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WalletsTableOrderingComposer get walletId {
     final $$WalletsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -35404,6 +36057,9 @@ class $$WalletExpenseSplitsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
   $$WalletsTableAnnotationComposer get walletId {
     final $$WalletsTableAnnotationComposer composer = $composerBuilder(
@@ -35576,6 +36232,7 @@ class $$WalletExpenseSplitsTableTableManager
                     const Value.absent(),
                 Value<int?> createdByAccountId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletExpenseSplitsCompanion(
                 id: id,
                 walletId: walletId,
@@ -35585,6 +36242,7 @@ class $$WalletExpenseSplitsTableTableManager
                 splitMethod: splitMethod,
                 createdByAccountId: createdByAccountId,
                 createdAt: createdAt,
+                updatedAt: updatedAt,
               ),
           createCompanionCallback:
               ({
@@ -35596,6 +36254,7 @@ class $$WalletExpenseSplitsTableTableManager
                 required WalletExpenseSplitMethod splitMethod,
                 Value<int?> createdByAccountId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletExpenseSplitsCompanion.insert(
                 id: id,
                 walletId: walletId,
@@ -35605,6 +36264,7 @@ class $$WalletExpenseSplitsTableTableManager
                 splitMethod: splitMethod,
                 createdByAccountId: createdByAccountId,
                 createdAt: createdAt,
+                updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -39296,6 +39956,7 @@ typedef $$WalletActivitiesTableCreateCompanionBuilder =
       Value<String?> metadata,
       required String source,
       Value<DateTime> createdAt,
+      Value<DateTime?> updatedAt,
     });
 typedef $$WalletActivitiesTableUpdateCompanionBuilder =
     WalletActivitiesCompanion Function({
@@ -39313,6 +39974,7 @@ typedef $$WalletActivitiesTableUpdateCompanionBuilder =
       Value<String?> metadata,
       Value<String> source,
       Value<DateTime> createdAt,
+      Value<DateTime?> updatedAt,
     });
 
 final class $$WalletActivitiesTableReferences
@@ -39463,6 +40125,11 @@ class $$WalletActivitiesTableFilterComposer
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -39618,6 +40285,11 @@ class $$WalletActivitiesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WalletsTableOrderingComposer get walletId {
     final $$WalletsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -39753,6 +40425,9 @@ class $$WalletActivitiesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
   $$WalletsTableAnnotationComposer get walletId {
     final $$WalletsTableAnnotationComposer composer = $composerBuilder(
@@ -39896,6 +40571,7 @@ class $$WalletActivitiesTableTableManager
                 Value<String?> metadata = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletActivitiesCompanion(
                 id: id,
                 walletId: walletId,
@@ -39911,6 +40587,7 @@ class $$WalletActivitiesTableTableManager
                 metadata: metadata,
                 source: source,
                 createdAt: createdAt,
+                updatedAt: updatedAt,
               ),
           createCompanionCallback:
               ({
@@ -39928,6 +40605,7 @@ class $$WalletActivitiesTableTableManager
                 Value<String?> metadata = const Value.absent(),
                 required String source,
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
               }) => WalletActivitiesCompanion.insert(
                 id: id,
                 walletId: walletId,
@@ -39943,6 +40621,7 @@ class $$WalletActivitiesTableTableManager
                 metadata: metadata,
                 source: source,
                 createdAt: createdAt,
+                updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(

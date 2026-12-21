@@ -1,7 +1,7 @@
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
 import 'package:vittix_wallet/features/accounts/data/account_mapper.dart';
 import 'package:vittix_wallet/features/accounts/domain/account_repository.dart';
-import 'package:vittix_wallet/data/local/app_database.dart' as db;
+import 'package:vittix_wallet/core/database/app_database.dart' as db;
 
 class AccountRepositoryImpl implements AccountRepository {
   final db.AccountDao _accountDao;
@@ -92,14 +92,17 @@ class AccountRepositoryImpl implements AccountRepository {
         : null;
     final database = _accountDao.attachedDatabase;
     await database.transaction(() async {
-      final deleted = await _accountDao.deleteAccount(id, walletId);
-      if (deleted > 0 && existing != null) {
+      // Audit BEFORE the delete: with foreign keys enforced, removing the
+      // account cascades the actor's own wallet_members row, and the audit
+      // write would then fail its permission check mid-transaction.
+      if (existing != null) {
         await _insertAuditEvent(
           action: 'ACCOUNT_DELETED',
           entityId: id,
           entityUuid: existing.uuid,
         );
       }
+      await _accountDao.deleteAccount(id, walletId);
     });
   }
 
@@ -143,14 +146,17 @@ class AccountRepositoryImpl implements AccountRepository {
         toAccountId,
         walletId,
       );
-      final deleted = await _accountDao.deleteAccount(fromAccountId, walletId);
-      if (deleted > 0 && existing != null) {
+      // Audit BEFORE the delete: deleting the account cascades the actor's
+      // own wallet_members row under enforced foreign keys, which would make
+      // a post-delete audit write fail its permission check.
+      if (existing != null) {
         await _insertAuditEvent(
           action: 'ACCOUNT_DELETED',
           entityId: fromAccountId,
           entityUuid: existing.uuid,
         );
       }
+      await _accountDao.deleteAccount(fromAccountId, walletId);
     });
     return moved;
   }
