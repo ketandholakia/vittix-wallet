@@ -5,7 +5,7 @@ import 'package:vittix_wallet/features/accounts/domain/account_repository.dart';
 import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/features/categories/data/category_repository.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart';
-import 'package:vittix_wallet/domain/repositories/transaction_repository.dart';
+import 'package:vittix_wallet/features/transactions/domain/transaction_repository.dart';
 import 'package:vittix_wallet/core/utils/app_logger.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -221,6 +221,14 @@ class CsvTransactionImporter {
         skippedReasons.add('Row $rowNumber: ${error.message}');
         AppLogger.warn('CSV row $rowNumber skipped', error);
       } on Exception catch (error, stackTrace) {
+        skipped++;
+        skippedReasons.add('Row $rowNumber: $error');
+        AppLogger.error('CSV row $rowNumber failed', error, stackTrace);
+      } on Object catch (error, stackTrace) {
+        // Errors (for example an amount too large for integer minor units,
+        // which throws UnsupportedError in Money.toMinorUnits) must also skip
+        // their row instead of aborting the import with earlier rows already
+        // committed.
         skipped++;
         skippedReasons.add('Row $rowNumber: $error');
         AppLogger.error('CSV row $rowNumber failed', error, stackTrace);
