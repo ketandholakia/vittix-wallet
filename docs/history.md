@@ -1196,3 +1196,16 @@ merge. Tests: hand-built v24 → v25 upgrade fixture
 (`schema_v25_migration_test.dart`) and push/apply cutoff behaviour
 (`sync_payload_compaction_test.dart`). Verified: full suite passes, formatter
 clean, analyzer 0 errors/warnings, no codegen drift beyond the v25 schema.
+
+## Android toolchain alignment (2026-12-21)
+
+Built the Android app locally on the Flutter 3.50.3 toolchain to run the
+Kotlin capture-gate tests. Three build files needed alignment with Flutter
+3.50's minimums: Gradle wrapper 9.1.0 → 9.3.1, Android Gradle Plugin
+9.0.1 → 9.1.1, Robolectric 4.14.1 → 4.16.1 (4.14.1's ASM cannot read the
+Java 25 class files emitted by the Android Studio JBR 25 daemon). Result:
+`:app:testDebugUnitTest` passes (SmsCaptureTest 10/10, 0 failures) and
+`flutter build apk --debug` succeeds. CI's analyze/test gates do not build
+Android and are unaffected; the previous pairing (Flutter 3.47.9 + Gradle
+9.1.0 + AGP 9.0.1) also satisfies the raised minimums, so CI configuration
+is unchanged.
