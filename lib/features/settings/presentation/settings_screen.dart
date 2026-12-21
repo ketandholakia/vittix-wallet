@@ -25,12 +25,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:vittix_wallet/features/sync/data/sync_service.dart';
 
-/// Cloud sync is not release-ready yet: wallets and members are matched by
-/// uuid and the Nextcloud transport is a full download-merge-upload round
-/// trip, but the remaining entity types still sync by device-local ids and
-/// device testing has not happened. The Settings UI stays hidden (backlog A8).
-/// Flip to `true` to re-enable the section for development.
-const bool kCloudSyncEnabled = false;
+/// Cloud sync: wallets and members are matched by uuid, invitations carry
+/// wallet uuids, and the Nextcloud transport is a full download-merge-upload
+/// round trip. The sync UI is shown for development and device testing; the
+/// remaining roadmap items are payload fallback compaction for legacy peers
+/// and production hardening.
+const bool kCloudSyncEnabled = true;
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});

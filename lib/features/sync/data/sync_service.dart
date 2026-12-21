@@ -37,15 +37,18 @@ Uri validateSyncUrl(String raw, {bool? debugOverride}) {
     return uri;
   }
   throw const FormatException(
-    'Sync URL must use https. Plain http is only allowed for localhost and '
-    '10.x/192.168.x hosts in debug builds.',
+    'Sync URL must use https. Plain http is only allowed for localhost, '
+    '10.x/192.168.x and Tailscale (100.64-127.x) hosts in debug builds.',
   );
 }
 
 bool _isPrivateHttpHost(String host) {
   if (host == 'localhost' || host == '127.0.0.1' || host == '::1') return true;
   return RegExp(r'^10\.').hasMatch(host) ||
-      RegExp(r'^192\.168\.').hasMatch(host);
+      RegExp(r'^192\.168\.').hasMatch(host) ||
+      // Tailscale assigns CGNAT 100.64.0.0/10 addresses (second octet
+      // 64–127); testing over the tailnet is a debug-only convenience.
+      RegExp(r'^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.').hasMatch(host);
 }
 
 Map<String, String> buildSyncHeaders({
@@ -362,6 +365,15 @@ class SyncNotifier extends StateNotifier<SyncState> {
     )..where((d) => d.walletId.equals(walletId) | d.walletId.isNull())).get();
 
     final localAccounts = await localAccountsFuture;
+    // Unfiltered account identity map: member payloads reference accounts
+    // that may be unchanged since the last sync, so the cutoff-filtered
+    // list above is not enough to resolve accountUuids for all members.
+    final localAccountsById = {
+      for (final a in await (db.select(
+        db.accounts,
+      )..where((t) => t.walletId.equals(walletId))).get())
+        a.id: a,
+    };
     final localCategories = await localCategoriesFuture;
     final localTransactions = await localTransactionsFuture;
     final localBudgets = await localBudgetsFuture;
@@ -455,7 +467,15 @@ class SyncNotifier extends StateNotifier<SyncState> {
     final walletsJson = localWallet == null
         ? <dynamic>[]
         : [Map<String, dynamic>.from(_jsonSafeValue(localWallet) as Map)];
-    final walletMembersJson = localMembers.map((m) => m.toJson()).toList();
+    final walletMembersJson = localMembers.map((m) {
+      final json = m.toJson();
+      // Device-independent account identity: the receiver resolves the
+      // member's account by uuid (its own local id differs). Without it a
+      // joining member's row could never be materialised remotely.
+      final account = localAccountsById[m.accountId];
+      if (account != null) json['accountUuid'] = account.uuid;
+      return json;
+    }).toList();
     final walletInvitationsJson = localInvitations
         .map((i) => i.toJson())
         .toList();
