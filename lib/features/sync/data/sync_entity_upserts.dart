@@ -61,14 +61,39 @@ extension SyncEntityUpserts on SyncNotifier {
       }
     }
     if (existing == null) {
-      // The member's accountId references the sender's device-local accounts
-      // table, so the row cannot be materialised here: a device learns about
-      // a member when that person actually joins (invitation flow), and this
-      // sync's role/activity updates then land via the uuid update path.
-      debugPrint(
-        'Sync skipped unknown member ${item.id} (uuid ${item.uuid}) of '
-        'wallet $targetWalletId: no local membership to update.',
-      );
+      // The sender's device-local accountId is meaningless here, but the
+      // payload may carry the member's accountUuid (device-independent).
+      // Resolve it against local accounts — including accounts that arrived
+      // in this same sync — and materialise the membership; otherwise the
+      // device could never learn about a member who joined on a peer.
+      final accountUuid = data['accountUuid'] as String?;
+      int? resolvedAccountId;
+      if (accountUuid != null && accountUuid.isNotEmpty) {
+        final account = await (db.select(
+          db.accounts,
+        )..where((a) => a.uuid.equals(accountUuid))).getSingleOrNull();
+        resolvedAccountId = account?.id;
+      }
+      if (resolvedAccountId == null) {
+        debugPrint(
+          'Sync skipped unknown member ${item.id} (uuid ${item.uuid}) of '
+          'wallet $targetWalletId: account could not be resolved locally.',
+        );
+        return;
+      }
+      await db
+          .into(db.walletMembers)
+          .insert(
+            item
+                .toCompanion(false)
+                .copyWith(
+                  // Fresh local id (the sender's row id is device-local), scoped
+                  // to this wallet and bound to the locally-resolved account.
+                  id: const Value.absent(),
+                  walletId: Value(targetWalletId),
+                  accountId: Value(resolvedAccountId),
+                ),
+          );
       return;
     } else {
       // Keep the local id, wallet scope, account binding and user identity —

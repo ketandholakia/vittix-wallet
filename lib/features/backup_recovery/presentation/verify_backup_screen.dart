@@ -117,6 +117,10 @@ class _VerifyBackupScreenState extends ConsumerState<VerifyBackupScreen> {
   }
 
   void _askPasswordForVerification(String path) {
+    // Clear any password left by a previous attempt: the controller outlives
+    // this dialog, and a stale value would be sent to the verification
+    // pipeline concatenated with whatever is typed next.
+    _passwordController.clear();
     showDialog<String>(
       context: context,
       // StatefulBuilder so the visibility toggle rebuilds the dialog itself;

@@ -62,10 +62,13 @@ class _DatabaseRecoveryScreenState
     });
 
     try {
+      // Await, don't valueOrNull-read: the key provider is lazy, and a cold
+      // recovery would otherwise run without the destination key.
+      final databaseKey = await ref.read(databaseKeyProvider.future);
       await DatabaseRecoveryService.restoreFromBackup(
         backupFile: file,
         passphrase: passphrase,
-        databaseKey: ref.read(databaseKeyProvider).valueOrNull,
+        databaseKey: databaseKey,
       );
       resetDatabaseOpenPlanCache();
       ref.invalidate(databaseOpenPlanProvider);

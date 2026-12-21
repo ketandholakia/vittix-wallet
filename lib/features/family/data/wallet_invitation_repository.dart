@@ -16,6 +16,11 @@ abstract class WalletInvitationRepository {
     required String token,
     required int activeAccountId,
     required int walletId,
+
+    /// The accepting device's own local account, overriding the invitation's
+    /// account when the invitation arrived from another device through sync
+    /// (the invitation's accountId is device-local to the sender).
+    int? memberAccountId,
   });
 
   Future<void> revokeInvitation({
@@ -87,6 +92,7 @@ class WalletInvitationRepositoryImpl implements WalletInvitationRepository {
     required String token,
     required int activeAccountId,
     required int walletId,
+    int? memberAccountId,
   }) async {
     final invitation = await _walletDao.getInvitationByIdAndToken(
       invitationId,
@@ -100,7 +106,12 @@ class WalletInvitationRepositoryImpl implements WalletInvitationRepository {
       throw Exception('Invitation does not belong to this wallet');
     }
 
-    if (invitation.accountId != activeAccountId) {
+    // Identity binding: on the inviting device the invitation names its own
+    // local account (checked against the active account). A foreign device
+    // overrides the binding with its own local account instead — the synced
+    // invitation's accountId belongs to the sender's database.
+    final bindingAccountId = memberAccountId ?? invitation.accountId;
+    if (memberAccountId == null && invitation.accountId != activeAccountId) {
       throw Exception('Target account identity mismatch');
     }
 
@@ -124,22 +135,28 @@ class WalletInvitationRepositoryImpl implements WalletInvitationRepository {
           .insert(
             WalletMembersCompanion.insert(
               walletId: invitation.walletId,
-              accountId: invitation.accountId,
+              accountId: bindingAccountId,
               role: invitation.role,
             ),
           );
 
+      // The audit events are logged as the JOINING member: the member row was
+      // inserted above in this transaction, so the joiner now has standing in
+      // the wallet. The caller's activeAccountId is only the legacy
+      // single-device identity check — on an accepting foreign device it
+      // names an account that has no membership here, and the activity
+      // permission check would deny its own join.
       await _walletDao.logInvitationActivity(
         walletId: invitation.walletId,
         invitationId: invitation.id,
         action: 'INVITATION_ACCEPTED',
-        actorAccountId: activeAccountId,
+        actorAccountId: bindingAccountId,
       );
 
       await _walletDao.logMemberAdded(
         walletId: invitation.walletId,
-        accountId: invitation.accountId,
-        actorAccountId: activeAccountId,
+        accountId: bindingAccountId,
+        actorAccountId: bindingAccountId,
       );
     });
   }

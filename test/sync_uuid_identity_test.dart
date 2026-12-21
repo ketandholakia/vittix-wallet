@@ -25,6 +25,7 @@ void main() {
   late AppDatabase db;
   late ProviderContainer container;
   late int walletIdB;
+  late int accountIdB;
   late int ownerMemberIdB;
 
   setUp(() async {
@@ -40,7 +41,7 @@ void main() {
             uuid: const Value(walletUuid),
           ),
         );
-    final accountIdB = await db
+    accountIdB = await db
         .into(db.accounts)
         .insert(
           AccountsCompanion.insert(
@@ -209,10 +210,38 @@ void main() {
         members.where((m) => m.id == ownerMemberIdB).single.accountId,
       );
 
-      // A member unknown on this device cannot be materialised: its account
-      // binding belongs to the sender's database. It appears here when the
-      // person actually joins via the invitation flow.
+      // A member unknown on this device whose payload carries no accountUuid
+      // cannot be materialised: the account binding belongs to the sender's
+      // database and there is nothing to resolve it against.
       expect(members.where((m) => m.uuid == 'M-new-uuid'), isEmpty);
     },
   );
+
+  test('a remote member with a resolvable accountUuid joins locally', () async {
+    // The sender's new member is bound to an account this device knows (same
+    // uuid, e.g. synced earlier or restored) — the receiver can resolve the
+    // binding device-independently and materialise the membership.
+    final localAccount = await (db.select(
+      db.accounts,
+    )..where((a) => a.id.equals(accountIdB))).getSingle();
+    final payload = deviceAPayload();
+    (payload['wallet_members'] as List<dynamic>)[1]['accountUuid'] =
+        localAccount.uuid;
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('simulated_server_state', jsonEncode(payload));
+
+    final notifier = container.read(syncStateProvider.notifier);
+    await notifier.performSync();
+    expect(container.read(syncStateProvider).status, SyncStatus.success);
+
+    final members = await db.select(db.walletMembers).get();
+    final joined = members.where((m) => m.uuid == 'M-new-uuid').single;
+    expect(joined.role, WalletRole.member);
+    expect(joined.walletId, walletIdB);
+    // Fresh local row id (the sender's 502 is device-local), bound to the
+    // locally-resolved account.
+    expect(joined.id, isNot(502));
+    expect(joined.accountId, localAccount.id);
+  });
 }

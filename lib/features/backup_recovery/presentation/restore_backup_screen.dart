@@ -127,6 +127,11 @@ class _RestoreBackupScreenState extends ConsumerState<RestoreBackupScreen> {
   }
 
   void _askPasswordAndConfirm() {
+    // A previous attempt's password must not linger in the field: the
+    // controller outlives the dialog (it is a screen state field), so
+    // without an explicit clear each retry would silently retype on top of
+    // the old value and send the concatenation to the restore pipeline.
+    _passwordController.clear();
     showDialog<String>(
       context: context,
       // StatefulBuilder so the visibility toggle rebuilds the dialog itself;
@@ -190,7 +195,11 @@ class _RestoreBackupScreenState extends ConsumerState<RestoreBackupScreen> {
     try {
       final controller = ref.read(backupRecoveryControllerProvider);
       final schemaVersion = ref.read(databaseProvider).schemaVersion;
-      final dbKey = ref.read(databaseKeyProvider).valueOrNull;
+      // Await the key provider instead of reading its current AsyncValue:
+      // it is lazy, and valueOrNull here raced its first computation — a
+      // cold restore would silently run without the destination key, skip
+      // the SQLCipher conversion, and then fail the reopen proof.
+      final dbKey = await ref.read(databaseKeyProvider.future);
 
       final result = await controller.restoreFromBackup(
         backupFile: File(path),
