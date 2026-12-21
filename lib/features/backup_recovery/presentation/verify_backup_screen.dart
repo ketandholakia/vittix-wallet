@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/services/backup_container.dart';
 import 'package:vittix_wallet/core/services/backup_service.dart';
 import 'package:vittix_wallet/features/backup_recovery/application/backup_recovery_providers.dart';

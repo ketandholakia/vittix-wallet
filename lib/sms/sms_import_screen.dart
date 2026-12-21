@@ -1,7 +1,7 @@
 import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
 import 'package:vittix_wallet/features/categories/domain/category.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
 import 'package:vittix_wallet/core/config/feature_flags.dart';
 import 'package:vittix_wallet/core/utils/app_logger.dart';
@@ -287,6 +287,10 @@ class _SmsImportScreenState extends ConsumerState<SmsImportScreen> {
                 categories.first;
 
       if (candidate.isRecurringSetup) {
+        // The mandate SMS may be months old. Keep the SMS date as the start,
+        // but roll the first due date past today: the generator creates a real
+        // transaction for every due period, and a past due date would silently
+        // fabricate expenses for debits that have not happened yet.
         final recurringTransaction = RecurringTransaction(
           id: 0,
           name: candidate.merchant,
@@ -296,7 +300,11 @@ class _SmsImportScreenState extends ConsumerState<SmsImportScreen> {
           account: _guessAccount(candidate, accounts),
           interval: RecurringInterval.monthly,
           startDate: candidate.date,
-          nextDueDate: candidate.date,
+          nextDueDate: firstUpcomingOccurrence(
+            candidate.date,
+            RecurringInterval.monthly,
+            DateTime.now(),
+          ),
         );
         await ref.read(addRecurringUseCaseProvider).call(recurringTransaction);
       } else {
@@ -315,6 +323,9 @@ class _SmsImportScreenState extends ConsumerState<SmsImportScreen> {
 
         if (looksLikeDuplicate(transaction, existingTransactions)) {
           skippedDuplicates++;
+          // Record the hash: the ledger already holds this transaction, so the
+          // candidate must not reappear on every future import.
+          importedHashes.add(candidate.smsHash);
           continue;
         }
 

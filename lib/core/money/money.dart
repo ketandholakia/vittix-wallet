@@ -2,13 +2,13 @@ import 'package:drift/drift.dart';
 
 /// Money helpers (backlog item A6).
 ///
-/// Amounts are currently stored as `REAL` (IEEE double) and summed in Dart by
-/// loading every row, so rounding error accumulates. The fix is to store
-/// integer **minor units** (paise for INR) and let SQLite do the arithmetic.
+/// Amounts are stored as integer **minor units** (paise for INR) so sums are
+/// exact. The v18 migration (`database_migrations.dart`) rewrote the legacy
+/// `REAL` columns; `MoneyConverter` keeps the Dart-facing API on `double`
+/// major units so existing call sites, imports and exports are unaffected.
 ///
-/// [MoneyConverter] lets the change happen without touching hundreds of call
-/// sites: the Dart-facing API keeps using `double` major units while storage is
-/// an exact integer.
+/// Dashboard and report aggregations push the sums into SQL (`SUM(amount)`
+/// over minor units) and convert once at the boundary.
 class Money {
   const Money._();
 

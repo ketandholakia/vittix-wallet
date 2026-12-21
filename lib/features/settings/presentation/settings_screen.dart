@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:vittix_wallet/features/accounts/presentation/account_screen.dart';
 import 'package:vittix_wallet/features/categories/presentation/category_screen.dart';
 import 'package:vittix_wallet/core/config/feature_flags.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/services/backup_service.dart';
 import 'package:vittix_wallet/features/security/data/pin_hasher.dart';
 import 'package:vittix_wallet/features/settings/presentation/auto_backup_screen.dart';
@@ -25,10 +25,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:vittix_wallet/features/sync/data/sync_service.dart';
 
-/// Cloud sync is not release-ready yet: deleted records never propagate,
-/// Nextcloud mode only performs GETs, and wallets are matched by local row ids.
-/// The Settings UI is therefore hidden (backlog item A8). Flip to `true` to
-/// re-enable the section for development, or delete it once sync is rebuilt.
+/// Cloud sync is not release-ready yet: wallets and members are matched by
+/// uuid and the Nextcloud transport is a full download-merge-upload round
+/// trip, but the remaining entity types still sync by device-local ids and
+/// device testing has not happened. The Settings UI stays hidden (backlog A8).
+/// Flip to `true` to re-enable the section for development.
 const bool kCloudSyncEnabled = false;
 
 class SettingsScreen extends ConsumerStatefulWidget {

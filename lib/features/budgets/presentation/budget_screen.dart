@@ -2,11 +2,10 @@
 
 import 'package:vittix_wallet/features/budgets/presentation/budget_form_dialog.dart';
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
-import 'package:vittix_wallet/domain/entities/budget.dart';
+import 'package:vittix_wallet/features/budgets/domain/budget.dart';
 import 'package:vittix_wallet/features/budgets/presentation/budget_list_item.dart';
 import 'package:vittix_wallet/core/presentation/empty_state_widget.dart';
 import 'package:vittix_wallet/core/presentation/shimmer_list.dart';
-import 'package:vittix_wallet/features/budgets/domain/budget.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

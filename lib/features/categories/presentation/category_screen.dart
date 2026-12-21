@@ -1,7 +1,7 @@
 import 'package:vittix_wallet/features/categories/presentation/category_form_dialog.dart';
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
 import 'package:vittix_wallet/core/providers/repository_providers.dart';
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/core/presentation/empty_state_widget.dart';
 import 'package:vittix_wallet/core/presentation/reassign_delete_dialog.dart';
 import 'package:flutter/material.dart';

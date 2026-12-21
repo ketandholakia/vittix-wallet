@@ -31,7 +31,11 @@ class AttentionNeededWidget extends ConsumerWidget {
         ),
       ),
       loading: () => const SizedBox.shrink(),
-      error: (error, stack) => Text('Attention summary unavailable: $error'),
+      error: (error, stack) {
+        // Never surface raw exception text to users; log it instead.
+        debugPrint('Attention summary unavailable: $error\n$stack');
+        return const Text('Attention summary unavailable');
+      },
     );
   }
 }

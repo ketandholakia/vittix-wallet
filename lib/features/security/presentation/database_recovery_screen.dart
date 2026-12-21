@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:vittix_wallet/core/database/app_database.dart' hide Column;
 import 'package:vittix_wallet/core/database/database_encryption.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/services/backup_service.dart';
 import 'package:vittix_wallet/core/services/database_recovery_service.dart';
 import 'package:file_picker/file_picker.dart';

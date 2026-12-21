@@ -43,6 +43,12 @@ class GoalDao extends DatabaseAccessor<AppDatabase> with _$GoalDaoMixin {
     Insertable<WalletGoal> companion, [
     int? walletId,
   ]) async {
+    // Every update advances the sync watermark so the change is pushed.
+    if (companion is WalletGoalsCompanion) {
+      companion = companion.copyWith(updatedAt: Value(DateTime.now()));
+    } else if (companion is WalletGoal) {
+      companion = companion.copyWith(updatedAt: DateTime.now());
+    }
     if (walletId == null) {
       return update(walletGoals).replace(companion);
     }

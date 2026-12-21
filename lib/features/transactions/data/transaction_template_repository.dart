@@ -1,5 +1,5 @@
 import 'package:vittix_wallet/core/database/database_enums.dart' as db_enums;
-import 'package:vittix_wallet/data/local/app_database.dart' as db;
+import 'package:vittix_wallet/core/database/app_database.dart' as db;
 import 'package:vittix_wallet/features/transactions/domain/payment_method.dart';
 import 'package:vittix_wallet/features/transactions/domain/transaction.dart';
 import 'package:vittix_wallet/features/transactions/domain/transaction_template.dart';

@@ -3,7 +3,7 @@
 import 'package:vittix_wallet/features/transactions/presentation/add_transaction_screen.dart';
 import 'package:vittix_wallet/core/providers/repository_providers.dart';
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart' as domain;
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
@@ -13,6 +13,7 @@ import 'package:vittix_wallet/core/presentation/shimmer_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vittix_wallet/core/presentation/app_drawer.dart';
+import 'package:vittix_wallet/features/transactions/domain/transaction_repository.dart';
 import 'package:intl/intl.dart';
 import 'package:grouped_list/grouped_list.dart';
 
@@ -28,6 +29,15 @@ class TransactionListScreen extends ConsumerStatefulWidget {
 
 class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
   late DateTime _selectedMonth;
+
+  // Cached stream for the selected month. build() used to call
+  // watchTransactionsInMonth inline, so every rebuild (e.g. each keystroke of
+  // the search field) created a fresh drift stream and made StreamBuilder
+  // re-subscribe. The cache is recreated only when the month or the
+  // repository (wallet switch) changes.
+  Stream<List<domain.Transaction>>? _monthlyTransactionsStream;
+  DateTime? _monthlyTransactionsStreamMonth;
+  TransactionRepository? _monthlyTransactionsStreamRepository;
   bool _isSearching = false;
   final _searchController = TextEditingController();
   String _searchQuery = '';
@@ -57,8 +67,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
 
   void _clearSelection() => setState(_selectedIds.clear);
 
-  bool _isTransfer(domain.Transaction tx) =>
-      tx.note != null && tx.note!.startsWith('[Transfer]');
+  bool _isTransfer(domain.Transaction tx) => domain.isTransferTransaction(tx);
 
   Future<void> _deleteSelected() async {
     final count = _selectedIds.length;
@@ -238,6 +247,21 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     final now = DateTime.now();
     _selectedMonth = DateTime(now.year, now.month, 1);
     _filterAccount = widget.initialFilterAccount;
+  }
+
+  /// Stream of transactions for [_selectedMonth], cached in State so that
+  /// rebuilds reuse the same drift stream instead of re-subscribing.
+  Stream<List<domain.Transaction>> _watchTransactionsInMonth() {
+    final repository = ref.watch(transactionRepositoryProvider);
+    final month = _selectedMonth;
+    if (_monthlyTransactionsStream == null ||
+        _monthlyTransactionsStreamMonth != month ||
+        !identical(_monthlyTransactionsStreamRepository, repository)) {
+      _monthlyTransactionsStream = repository.watchTransactionsInMonth(month);
+      _monthlyTransactionsStreamMonth = month;
+      _monthlyTransactionsStreamRepository = repository;
+    }
+    return _monthlyTransactionsStream!;
   }
 
   @override
@@ -768,9 +792,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final monthlyTransactionsStream = ref
-        .watch(transactionRepositoryProvider)
-        .watchTransactionsInMonth(_selectedMonth);
+    final monthlyTransactionsStream = _watchTransactionsInMonth();
     final textTheme = Theme.of(context).textTheme;
     final monthLabel = DateFormat.yMMMM().format(_selectedMonth);
 

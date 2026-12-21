@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:vittix_wallet/core/utils/app_logger.dart';
+import 'package:vittix_wallet/features/security/presentation/database_recovery_screen.dart';
 
 /// Keeps wallet screens and background work behind successful initialization.
 class WalletStartupGate extends StatefulWidget {
@@ -24,6 +25,7 @@ class _WalletStartupGateState extends State<WalletStartupGate> {
   bool _ready = false;
   bool _failed = false;
   bool _initializing = false;
+  Object? _error;
 
   @override
   void initState() {
@@ -47,6 +49,7 @@ class _WalletStartupGateState extends State<WalletStartupGate> {
         setState(() {
           _failed = true;
           _initializing = false;
+          _error = error;
         });
       }
       return;
@@ -84,6 +87,20 @@ class _WalletStartupGateState extends State<WalletStartupGate> {
             const Text('Please retry to open your wallet.'),
             const SizedBox(height: 12),
             FilledButton(onPressed: _initialize, child: const Text('Retry')),
+            const SizedBox(height: 8),
+            // Initialization can fail for reasons Retry cannot fix, such as a
+            // failed migration on an orphaned database. The recovery screen
+            // offers restore-from-backup so the user keeps a way out.
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DatabaseRecoveryScreen(
+                    error: _error ?? 'Wallet initialization failed',
+                  ),
+                ),
+              ),
+              child: const Text('Recovery options'),
+            ),
           ],
         ),
       ),

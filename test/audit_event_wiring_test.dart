@@ -1,6 +1,6 @@
 import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
-import 'package:vittix_wallet/data/local/app_database.dart'
+import 'package:vittix_wallet/core/database/app_database.dart'
     hide
         RecurringTransactionDb,
         Category,
@@ -16,7 +16,7 @@ import 'package:vittix_wallet/features/budgets/domain/budget.dart'
     as budget_domain;
 import 'package:vittix_wallet/features/transactions/data/transaction_repository_impl.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart' as domain;
-import 'package:vittix_wallet/domain/entities/category.dart' as cat;
+import 'package:vittix_wallet/features/categories/domain/category.dart' as cat;
 import 'package:vittix_wallet/core/database/database_enums.dart' as db_enums;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

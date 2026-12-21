@@ -1,4 +1,4 @@
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart' as domain;
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:fl_chart/fl_chart.dart';

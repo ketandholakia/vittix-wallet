@@ -2,7 +2,7 @@ import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide isNull, isNotNull, Budget, Transaction, TransactionType, Category;
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/features/accounts/domain/account.dart'
     as account_domain;
 import 'package:vittix_wallet/features/transactions/data/transaction_repository_impl.dart';
@@ -625,12 +625,16 @@ void main() {
           updatedAt: DateTime.now(),
         );
 
-        // Account B belongs to Wallet B. Repo A enforces walletIdA.
-        await repoA.addTransaction(tx, source: 'import');
+        // Account B belongs to Wallet B: the repository must reject the
+        // transaction instead of writing a cross-wallet account reference.
+        await expectLater(
+          repoA.addTransaction(tx, source: 'import'),
+          throwsA(isA<WalletPermissionDeniedException>()),
+        );
         final inserted = await (database.select(
           database.transactions,
-        )..where((t) => t.walletId.equals(walletIdA))).getSingle();
-        expect(inserted.walletId, equals(walletIdA));
+        )..where((t) => t.walletId.equals(walletIdA))).get();
+        expect(inserted, isEmpty);
         // Wallet B must have 0 transactions
         final txsB = await (database.select(
           database.transactions,
@@ -1145,12 +1149,17 @@ void main() {
           updatedAt: DateTime.now(),
         );
 
-        await repoA.addTransaction(tx, source: 'import');
+        // A Wallet B account must be rejected outright, not silently bound
+        // into a Wallet A transaction.
+        await expectLater(
+          repoA.addTransaction(tx, source: 'import'),
+          throwsA(isA<WalletPermissionDeniedException>()),
+        );
 
         final insertedTx = await (database.select(
           database.transactions,
-        )..where((t) => t.walletId.equals(walletIdA))).getSingle();
-        expect(insertedTx.walletId, equals(walletIdA));
+        )..where((t) => t.walletId.equals(walletIdA))).get();
+        expect(insertedTx, isEmpty);
 
         // Wallet B must remain untouched
         final txsB = await (database.select(

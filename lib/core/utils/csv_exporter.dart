@@ -1,5 +1,5 @@
 import 'package:vittix_wallet/domain/entities/transaction.dart';
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:intl/intl.dart';
 
 /// Escapes a single CSV field for RFC 4180 and neutralises spreadsheet formula

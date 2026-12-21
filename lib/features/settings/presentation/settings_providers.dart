@@ -7,7 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vittix_wallet/core/database/app_database.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/utils/app_logger.dart';
 import 'package:vittix_wallet/features/security/data/secure_key_value_store.dart';
 
@@ -350,7 +350,9 @@ final isSimulatedSyncProvider =
 class IsSimulatedSyncNotifier extends StateNotifier<bool> {
   final SharedPreferences? _prefs;
   static const _key = 'isSimulatedSync';
-  IsSimulatedSyncNotifier(this._prefs) : super(_prefs?.getBool(_key) ?? true);
+  // Simulated sync serialises the whole dataset into SharedPreferences and
+  // reports success; a fresh install must not mistake that for cloud sync.
+  IsSimulatedSyncNotifier(this._prefs) : super(_prefs?.getBool(_key) ?? false);
   void updateIsSimulatedSync(bool value) {
     _prefs?.setBool(_key, value);
     state = value;
@@ -454,14 +456,18 @@ class CurrentWalletIdNotifier extends StateNotifier<int> {
     });
   }
 
-  Future<void> _validateAndRestore({int? actorAccountId}) async {
+  Future<void> _validateAndRestore({
+    int? actorAccountId,
+    int? actorUserId,
+  }) async {
     if (_walletDao == null) return;
     final storedId = _prefs?.getInt(_key) ?? (state > 0 ? state : null);
-    final validId = actorAccountId == null
+    final validId = actorAccountId == null && actorUserId == null
         ? await _walletDao.resolveLocalWalletId(storedId)
         : await _walletDao.validateActiveWallet(
             storedId,
             actorAccountId: actorAccountId,
+            actorUserId: actorUserId,
           );
     if (!mounted) return;
     if (validId != null) {
@@ -475,14 +481,19 @@ class CurrentWalletIdNotifier extends StateNotifier<int> {
     }
   }
 
-  Future<bool> selectWallet(int value, {int? actorAccountId}) async {
+  Future<bool> selectWallet(
+    int value, {
+    int? actorAccountId,
+    int? actorUserId,
+  }) async {
     final walletDao = _walletDao;
     if (walletDao != null) {
-      final isValid = actorAccountId == null
+      final isValid = actorAccountId == null && actorUserId == null
           ? await walletDao.resolveLocalWalletId(value) == value
           : await walletDao.isWalletValid(
               value,
               actorAccountId: actorAccountId,
+              actorUserId: actorUserId,
             );
       if (!isValid) {
         // Rejecting the switch preserves the previous valid wallet instead of
@@ -498,8 +509,11 @@ class CurrentWalletIdNotifier extends StateNotifier<int> {
     return true;
   }
 
-  Future<void> revalidate({int? actorAccountId}) async {
-    await _validateAndRestore(actorAccountId: actorAccountId);
+  Future<void> revalidate({int? actorAccountId, int? actorUserId}) async {
+    await _validateAndRestore(
+      actorAccountId: actorAccountId,
+      actorUserId: actorUserId,
+    );
   }
 
   void forceSetStateForTest(int value) {

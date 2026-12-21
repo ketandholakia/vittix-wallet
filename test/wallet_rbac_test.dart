@@ -2,7 +2,7 @@ import 'support/wallet_actor_fixtures.dart';
 import 'package:drift/native.dart';
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide isNull, isNotNull, Budget, Transaction, TransactionType, Category;
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/features/accounts/domain/account.dart'
     as account_domain;
 import 'package:vittix_wallet/features/budgets/data/budget_repository_impl.dart';

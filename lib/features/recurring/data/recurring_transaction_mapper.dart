@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:vittix_wallet/features/accounts/data/account_mapper.dart';
-import 'package:vittix_wallet/data/local/app_database.dart' as db;
-import 'package:vittix_wallet/data/local/mappers/category_mapper.dart';
+import 'package:vittix_wallet/core/database/app_database.dart' as db;
+import 'package:vittix_wallet/features/categories/data/category_mapper.dart';
 import 'package:vittix_wallet/features/recurring/domain/recurring_transaction.dart';
 import 'package:vittix_wallet/features/transactions/domain/transaction.dart';
 

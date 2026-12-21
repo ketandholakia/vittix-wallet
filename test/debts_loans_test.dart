@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vittix_wallet/core/database/app_database.dart';
 import 'package:vittix_wallet/features/sync/data/sync_service.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
+import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:vittix_wallet/features/debts/presentation/debts_loans_screen.dart';
 
 void main() {
@@ -83,12 +84,17 @@ void main() {
     test(
       'Trigger after_peer_debt_delete logs deleted peer debt to deleted_records',
       () async {
+        // Create the wallet first: peer_debts.wallet_id carries a foreign key.
+        final walletId = await db
+            .into(db.wallets)
+            .insert(const WalletsCompanion(name: Value('Trigger Wallet')));
+
         // Insert Peer Debt
         final debtId = await db
             .into(db.peerDebts)
             .insert(
               PeerDebtsCompanion.insert(
-                walletId: 1,
+                walletId: walletId,
                 uuid: const Value('peer-debt-uuid-1'),
                 personName: 'Dave',
                 type: PeerDebtType.lent,
@@ -154,6 +160,10 @@ void main() {
           databaseProvider.overrideWithValue(db),
           activeActorProvider.overrideWith(
             (ref) => Stream.value(selectedMember),
+          ),
+          // Simulated sync is opt-in now (the default is off).
+          isSimulatedSyncProvider.overrideWith(
+            (ref) => IsSimulatedSyncNotifier(null)..updateIsSimulatedSync(true),
           ),
         ],
       );

@@ -2,10 +2,11 @@
 
 import 'package:vittix_wallet/core/providers/repository_providers.dart';
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
+import 'package:vittix_wallet/core/money/money.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:vittix_wallet/core/database/app_database.dart';
-import 'package:vittix_wallet/domain/entities/monthly_report.dart';
+import 'package:vittix_wallet/features/reports/domain/monthly_report.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart' as domain;
 import 'package:vittix_wallet/features/family/domain/family_finance_models.dart';
 import 'package:vittix_wallet/features/family/domain/family_allowance_models.dart';
@@ -97,25 +98,45 @@ class MemberContributionSummary {
   });
 }
 
+/// Emits whenever any write touches the transactions table.
+///
+/// The aggregate providers below watch this stream so their numbers stay
+/// fresh after entries are added, edited or deleted (they used to be
+/// one-shot reads). Only transaction writes re-trigger recomputation; other
+/// inputs (allowance/payment tables) are deliberately not watched because
+/// transactions are the dominant input and those summaries were equally
+/// stale before this fix.
+final transactionsTableUpdatesProvider =
+    StreamProvider.autoDispose<Set<drift.TableUpdate>>((ref) {
+      final db = ref.watch(databaseProvider);
+      return db.tableUpdates(
+        drift.TableUpdateQuery.onTableName(db.transactions.actualTableName),
+      );
+    });
+
 final memberContributionSummaryProvider =
     FutureProvider.autoDispose<List<MemberContributionSummary>>((ref) async {
+      // Recompute when the transactions table changes (staleness fix).
+      ref.watch(transactionsTableUpdatesProvider);
       final walletId = ref.watch(currentWalletIdProvider);
       final db = ref.watch(databaseProvider);
-      final rows = await (db.select(
-        db.transactions,
-      )..where((t) => t.walletId.equals(walletId))).get();
-      final totals = <int, double>{};
-      for (final row in rows) {
-        totals[row.accountId] = (totals[row.accountId] ?? 0) + row.amount;
-      }
-      return totals.entries
-          .map(
-            (entry) => MemberContributionSummary(
-              accountId: entry.key,
-              totalAmount: entry.value,
-            ),
-          )
-          .toList();
+      // SUM(amount) GROUP BY account in SQL, so only aggregates cross the
+      // boundary instead of the whole transactions table. Amounts are stored
+      // as integer minor units and converted once, like
+      // TransactionDao.getMonthlySummaryTotals does.
+      final total = db.transactions.amount.sum();
+      final query = db.selectOnly(db.transactions)
+        ..addColumns([db.transactions.accountId, total])
+        ..where(db.transactions.walletId.equals(walletId))
+        ..groupBy([db.transactions.accountId]);
+      final rows = await query.get();
+      return [
+        for (final row in rows)
+          MemberContributionSummary(
+            accountId: row.read(db.transactions.accountId)!,
+            totalAmount: Money.toMajorUnits(row.read(total) ?? 0),
+          ),
+      ];
     });
 
 class FamilyBudgetSummary {
@@ -260,6 +281,8 @@ class FamilyFinancialSummary {
 
 final familyFinancialSummaryProvider =
     FutureProvider.autoDispose<FamilyFinancialSummary>((ref) async {
+      // Recompute when the transactions table changes (staleness fix).
+      ref.watch(transactionsTableUpdatesProvider);
       final walletId = ref.watch(currentWalletIdProvider);
       final db = ref.watch(databaseProvider);
       final month = DateTime.now();
@@ -267,25 +290,12 @@ final familyFinancialSummaryProvider =
         month,
         walletId,
       );
-      final rows = await (db.select(
-        db.transactions,
-      )..where((t) => t.walletId.equals(walletId))).get();
-      final contributorTotals = <int, double>{};
-      final categoryTotals = <int, double>{};
-      for (final row in rows) {
-        contributorTotals[row.accountId] =
-            (contributorTotals[row.accountId] ?? 0) + row.amount;
-        categoryTotals[row.categoryId] =
-            (categoryTotals[row.categoryId] ?? 0) + row.amount;
-      }
-      final topContributors = contributorTotals.entries
-          .map(
-            (entry) => MemberContributionSummary(
-              accountId: entry.key,
-              totalAmount: entry.value,
-            ),
-          )
-          .toList();
+      // Per-account totals via the SQL aggregate from the contribution
+      // summary (identical fold to the previous whole-table read; the old
+      // per-category fold was dead code — topCategories was always empty).
+      final topContributors = await ref.watch(
+        memberContributionSummaryProvider.future,
+      );
       final List<BudgetWithCategory> topCategories = [];
       return FamilyFinancialSummary(
         income: totals.totalIncome,
@@ -359,22 +369,28 @@ final allowancePaymentViewModelsProvider =
 
 final allowanceSpendingSummaryProvider =
     FutureProvider.autoDispose<AllowanceSpendingSummaryViewModel>((ref) async {
+      // Recompute when the transactions table changes (staleness fix).
+      // Allowance/payment edits alone do not re-trigger this provider —
+      // transactions are the dominant input and it was equally stale before.
+      ref.watch(transactionsTableUpdatesProvider);
       final walletId = ref.watch(currentWalletIdProvider);
       final db = ref.watch(databaseProvider);
       final allowances = await db.allowanceDao.getAllowancesForWallet(walletId);
       final payments = await db.allowanceDao.getPaymentsForWallet(walletId);
-      final rows = await (db.select(
-        db.transactions,
-      )..where((t) => t.walletId.equals(walletId))).get();
+
+      // Total of every transaction amount for the wallet, summed in SQL
+      // instead of folding the whole table in Dart.
+      final total = db.transactions.amount.sum();
+      final query = db.selectOnly(db.transactions)
+        ..addColumns([total])
+        ..where(db.transactions.walletId.equals(walletId));
+      final expenseMinor = (await query.getSingle()).read(total) ?? 0;
 
       final allowanceTotal = allowances.fold<double>(
         0,
         (sum, allowance) => sum + allowance.amount,
       );
-      final expenseTotal = rows.fold<double>(
-        0,
-        (sum, transaction) => sum + transaction.amount,
-      );
+      final expenseTotal = Money.toMajorUnits(expenseMinor);
       final paymentTotal = payments.fold<double>(
         0,
         (sum, payment) => sum + payment.amount,
@@ -473,9 +489,83 @@ final billForecastProvider = FutureProvider.autoDispose<List<BillForecast>>(
   (ref) async => [],
 );
 
+/// Flat 30-day cashflow projection: whatever came in and went out over the
+/// last 30 days is projected forward unchanged. Deliberately simple — no
+/// recurrence modelling, just recent actuals, so nothing is over-promised.
 final cashflowProjectionProvider =
     FutureProvider.autoDispose<FamilyCashflowProjection>((ref) async {
-      throw UnimplementedError();
+      // Recompute when the transactions table changes. Allowance payments
+      // and goal contributions only refresh when transactions change too —
+      // transactions are the dominant input and a single watched table
+      // keeps this consistent with the other dashboard aggregates.
+      ref.watch(transactionsTableUpdatesProvider);
+      final walletId = ref.watch(currentWalletIdProvider);
+      final db = ref.watch(databaseProvider);
+      final cutoff = DateTime.now().subtract(const Duration(days: 30));
+
+      // Income and expense of the last 30 days, summed in SQL with
+      // transfers excluded (they only move money between own accounts,
+      // mirroring getMonthlySummaryTotals).
+      final incomeExpr = db.transactions.amount.sum();
+      final incomeQuery = db.selectOnly(db.transactions)
+        ..addColumns([incomeExpr])
+        ..where(
+          db.transactions.walletId.equals(walletId) &
+              db.transactions.type.equalsValue(TransactionType.income) &
+              db.transactions.date.isBiggerOrEqualValue(cutoff) &
+              db.transactions.transferGroupId.isNull(),
+        );
+      final incomeMinor = (await incomeQuery.getSingle()).read(incomeExpr) ?? 0;
+
+      final expenseExpr = db.transactions.amount.sum();
+      final expenseQuery = db.selectOnly(db.transactions)
+        ..addColumns([expenseExpr])
+        ..where(
+          db.transactions.walletId.equals(walletId) &
+              db.transactions.type.equalsValue(TransactionType.expense) &
+              db.transactions.date.isBiggerOrEqualValue(cutoff) &
+              db.transactions.transferGroupId.isNull(),
+        );
+      final expenseMinor =
+          (await expenseQuery.getSingle()).read(expenseExpr) ?? 0;
+
+      // Allowance payments actually paid in the same window (payments have
+      // no walletId of their own, so scope through the allowance).
+      final allowancePaymentsRow = await db
+          .customSelect(
+            'SELECT SUM(p.amount) AS total '
+            'FROM wallet_allowance_payments p '
+            'INNER JOIN wallet_allowances a ON a.id = p.allowance_id '
+            'WHERE a.wallet_id = ? AND p.paid_date >= ?',
+            variables: [
+              drift.Variable.withInt(walletId),
+              drift.Variable.withDateTime(cutoff),
+            ],
+            readsFrom: {db.walletAllowancePayments, db.walletAllowances},
+          )
+          .getSingle();
+      final allowanceMinor =
+          allowancePaymentsRow.readNullable<int>('total') ?? 0;
+
+      // Goal contributions made in the same window.
+      final contributionsExpr = db.walletGoalContributions.amount.sum();
+      final contributionsQuery = db.selectOnly(db.walletGoalContributions)
+        ..addColumns([contributionsExpr])
+        ..where(
+          db.walletGoalContributions.walletId.equals(walletId) &
+              db.walletGoalContributions.contributedAt.isBiggerOrEqualValue(
+                cutoff,
+              ),
+        );
+      final contributionsMinor =
+          (await contributionsQuery.getSingle()).read(contributionsExpr) ?? 0;
+
+      return FamilyCashflowProjection(
+        expectedIncome: Money.toMajorUnits(incomeMinor),
+        expectedBills: Money.toMajorUnits(expenseMinor),
+        expectedAllowancePayments: Money.toMajorUnits(allowanceMinor),
+        expectedGoalContributions: Money.toMajorUnits(contributionsMinor),
+      );
     });
 
 final memberBalancesProvider =
@@ -598,7 +688,18 @@ final attentionNeededProvider =
       final now = DateTime.now();
       final bills = <WalletBill>[];
       final goals = await db.goalDao.watchGoals(walletId).first;
-      final schedules = await db.select(db.walletGoalSchedules).get();
+      // Wallet-scoped read: goal schedules have no walletId of their own, so
+      // they are joined to their goal and filtered by the wallet (rule 9 —
+      // wallets are the isolation boundary).
+      final scheduleRows = await (db.select(db.walletGoalSchedules).join([
+        drift.innerJoin(
+          db.walletGoals,
+          db.walletGoals.id.equalsExp(db.walletGoalSchedules.walletGoalId),
+        ),
+      ])..where(db.walletGoals.walletId.equals(walletId))).get();
+      final schedules = scheduleRows
+          .map((row) => row.readTable(db.walletGoalSchedules))
+          .toList();
       final settlements = await (db.select(
         db.walletSettlements,
       )..where((s) => s.walletId.equals(walletId))).get();
@@ -821,17 +922,33 @@ class BetaMetricsSummary {
 final spendingInsightsProvider = FutureProvider.autoDispose<List<SpendingInsight>>((
   ref,
 ) async {
+  // Recompute when the transactions table changes (staleness fix).
+  ref.watch(transactionsTableUpdatesProvider);
   final walletId = ref.watch(currentWalletIdProvider);
   final db = ref.watch(databaseProvider);
-  final transactions = await (db.select(
-    db.transactions,
-  )..where((t) => t.walletId.equals(walletId))).get();
-  if (transactions.isEmpty) return const [];
+
+  // Totals are computed in SQL: overall sum plus a count to detect an empty
+  // wallet (previously the whole table was loaded and folded in Dart).
+  final walletFilter = db.transactions.walletId.equals(walletId);
+  final countExpr = db.transactions.id.count();
+  final totalExpr = db.transactions.amount.sum();
+  final totalsQuery = db.selectOnly(db.transactions)
+    ..addColumns([countExpr, totalExpr])
+    ..where(walletFilter);
+  final totalsRow = await totalsQuery.getSingle();
+  if ((totalsRow.read(countExpr) ?? 0) == 0) return const [];
+
   final previousMonth = DateTime.now().subtract(const Duration(days: 30));
-  final currentMonthTotal = transactions
-      .where((tx) => tx.date.isAfter(previousMonth))
-      .fold<double>(0, (sum, tx) => sum + tx.amount);
-  final total = transactions.fold<double>(0, (sum, tx) => sum + tx.amount);
+  final recentExpr = db.transactions.amount.sum();
+  final recentQuery = db.selectOnly(db.transactions)
+    ..addColumns([recentExpr])
+    ..where(
+      walletFilter & db.transactions.date.isBiggerThanValue(previousMonth),
+    );
+  final currentMonthTotal = Money.toMajorUnits(
+    (await recentQuery.getSingle()).read(recentExpr) ?? 0,
+  );
+  final total = Money.toMajorUnits(totalsRow.read(totalExpr) ?? 0);
   return [
     SpendingInsight(
       title: 'Monthly comparison',

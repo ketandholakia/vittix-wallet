@@ -110,18 +110,22 @@ service locator.
   conflict merge in `sync_merge.dart`.
 - Deletes write `deleted_records` tombstones through SQL triggers (schema v17),
   scoped by `wallet_id`. Pull applies tombstones with wallet isolation and never
-  resurrects a row with a newer tombstone.
+  resurrects a row with a newer tombstone. Tombstones are retained for 30 days
+  and pruned by age, so a device that was offline during a deletion still
+  learns about it on its next sync.
 - Conflict rule: a remote edit more than 5 minutes in the future is ignored
   (clock skew); edits more than 2 seconds apart use last-write-wins; otherwise
   the local row is kept and the remote payload is recorded in `sync_conflicts`
-  (schema v19) instead of being dropped.
+  (schema v19) instead of being dropped. Remote updates preserve local-only
+  columns (transfer group, payment method, refund link, archive state) when an
+  older peer's payload omits them.
 - Cloud Sync is hidden behind `kCloudSyncEnabled` (default `false`) until the
-  remaining transport gaps (Nextcloud push, wallet identity matching) are
-  resolved.
+  remaining transport gaps (Nextcloud push, wallet identity matching by uuid)
+  are resolved.
 
 ## Database migrations
 
-The schema is currently version 19. `lib/core/database/migrations/database_migrations.dart`
+The schema is currently version 25. `lib/core/database/migrations/database_migrations.dart`
 contains one function per version:
 
 - v17 adds wallet-scoped deletion tombstones.
@@ -129,10 +133,24 @@ contains one function per version:
   `ROUND(value * 100)` (half away from zero). It is idempotent and skips
   missing/already-integer columns.
 - v19 adds the `sync_conflicts` table.
+- v20 adds account/category archiving and account groups.
+- v21 adds `transactions.payment_method`.
+- v22 adds `transactions.refund_of_id`.
+- v23 adds `transaction_templates`.
+- v24 adds `wallet_members.uuid`, the device-independent identity sync matches
+  wallets and members by.
+- v25 adds `updatedAt` sync watermarks to the synced tables that lacked one
+  (backfilled to the migration instant), enabling per-table payload cutoffs.
 
 Money is stored as integer minor units (paise/cents) via `MoneyConverter`; the
 Dart public API keeps `double` major units at the boundary, so CSV/SMS/LLM
 imports and exports remain backwards compatible.
+
+Foreign keys are enforced: the connection opener runs
+`PRAGMA foreign_keys = ON` (`beforeOpen` in `app_database.dart`), so the
+schema's `CASCADE`/`RESTRICT`/`SET NULL` actions fire. Deleting an account
+cascades its wallet-membership row, so account deletion writes its audit event
+before the delete (see `account_repository_impl.dart`).
 
 ## Android signing and release
 

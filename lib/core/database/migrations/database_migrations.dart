@@ -37,6 +37,8 @@ extension AppDatabaseMigrations on AppDatabase {
     if (from < 21) await migrateToV21(m);
     if (from < 22) await migrateToV22(m);
     if (from < 23) await migrateToV23(m);
+    if (from < 24) await migrateToV24(m);
+    if (from < 25) await migrateToV25(m);
   }
 
   Future<void> migrateToV2(Migrator m) async {
@@ -265,5 +267,59 @@ extension AppDatabaseMigrations on AppDatabase {
     await m.addColumn(accounts, accounts.isArchived);
     await m.addColumn(accounts, accounts.groupName);
     await m.addColumn(categories, categories.isArchived);
+  }
+
+  Future<void> migrateToV25(Migrator m) async {
+    // Payload compaction (A8): every synced table needs a modification
+    // timestamp so the payload only carries rows changed since the last
+    // cutoff. Tables that already had `updatedAt` need no migration; the
+    // others gain it here. Existing rows receive the migration instant as
+    // their watermark, so the first sync after the upgrade pushes them once.
+    await m.addColumn(walletMembers, walletMembers.updatedAt);
+    await m.addColumn(walletInvitations, walletInvitations.updatedAt);
+    await m.addColumn(walletActivities, walletActivities.updatedAt);
+    await m.addColumn(walletNotifications, walletNotifications.updatedAt);
+    await m.addColumn(
+      walletGoalContributions,
+      walletGoalContributions.updatedAt,
+    );
+    await m.addColumn(
+      walletAllowancePayments,
+      walletAllowancePayments.updatedAt,
+    );
+    await m.addColumn(walletExpenseSplits, walletExpenseSplits.updatedAt);
+    await m.addColumn(walletSettlements, walletSettlements.updatedAt);
+    // The column is nullable (SQLite forbids NOT NULL without a constant
+    // default in ALTER TABLE): backfill real watermarks so the first sync
+    // after the upgrade pushes every existing row exactly once.
+    for (final table in const [
+      'wallet_members',
+      'wallet_invitations',
+      'wallet_activities',
+      'wallet_notifications',
+      'wallet_goal_contributions',
+      'wallet_allowance_payments',
+      'wallet_expense_splits',
+      'wallet_settlements',
+    ]) {
+      await customStatement(
+        "UPDATE $table SET updated_at = "
+        "CAST(strftime('%s', 'now') AS INTEGER) WHERE updated_at IS NULL",
+      );
+    }
+  }
+
+  Future<void> migrateToV24(Migrator m) async {
+    // Device-independent membership identity for sync (A8): wallets are
+    // already matched by uuid, members previously only had a device-local
+    // autoincrement id, so two devices could never agree on the same member.
+    await m.addColumn(walletMembers, walletMembers.uuid);
+    const uuid =
+        "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' "
+        "|| substr(lower(hex(randomblob(2))),2) || '-a' "
+        "|| substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))";
+    await customStatement(
+      'UPDATE wallet_members SET uuid = $uuid WHERE uuid IS NULL',
+    );
   }
 }

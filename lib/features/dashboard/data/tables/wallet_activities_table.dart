@@ -38,4 +38,12 @@ class WalletActivities extends Table {
   TextColumn get source => text().withLength(min: 1, max: 50)();
   DateTimeColumn get createdAt =>
       dateTime().clientDefault(() => DateTime.now())();
+
+  /// Sync watermark: rows carry their last modification time so the payload
+  /// only includes changes since the last cutoff (payload compaction, v25).
+  /// Nullable so the v25 ALTER TABLE ADD COLUMN is legal on populated tables;
+  /// drift fills real timestamps on every insert via clientDefault, and the
+  /// v25 migration backfills the NULL rows.
+  DateTimeColumn get updatedAt =>
+      dateTime().nullable().clientDefault(() => DateTime.now())();
 }

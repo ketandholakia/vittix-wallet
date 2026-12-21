@@ -12,7 +12,7 @@ import 'package:vittix_wallet/core/database/app_database.dart'
         isNull,
         isNotNull;
 import 'package:vittix_wallet/core/database/database_enums.dart' as db_enums;
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart';
 import 'package:vittix_wallet/features/accounts/data/account_mapper.dart';
 import 'package:vittix_wallet/features/transactions/data/transaction_repository_impl.dart';

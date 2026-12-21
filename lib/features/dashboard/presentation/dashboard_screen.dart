@@ -1634,10 +1634,10 @@ class _TransactionRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Same transfer test as TransactionListItem in the repo.
-    final isTransfer = tx.note?.startsWith('[Transfer]') ?? false;
+    final isTransfer = domain.isTransferTransaction(tx);
     final isExpense = tx.type == domain.TransactionType.expense;
     final title = isTransfer
-        ? tx.note!.replaceFirst('[Transfer]', '').trim()
+        ? (tx.note?.replaceFirst('[Transfer]', '').trim() ?? 'Transfer')
         : (tx.payee?.name ??
               (tx.note?.isNotEmpty == true ? tx.note! : tx.category.name));
     final subtitle = isTransfer

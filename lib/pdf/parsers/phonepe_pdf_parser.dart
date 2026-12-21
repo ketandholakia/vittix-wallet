@@ -92,7 +92,10 @@ class PhonePePdfParser extends PdfStatementParser {
     final merchant = _extractMerchant(block);
     if (merchant == null) return null;
 
-    final timestamp = _extractTimestamp(block) ?? DateTime.now();
+    // Without a statement date there is no honest booking date: skipping the
+    // block beats silently booking it under today.
+    final timestamp = _extractTimestamp(block);
+    if (timestamp == null) return null;
 
     return PdfTransactionCandidate(
       merchant: merchant.trim(),

@@ -46,6 +46,12 @@ class AllowanceDao extends DatabaseAccessor<AppDatabase>
     Insertable<WalletAllowance> companion, [
     int? walletId,
   ]) async {
+    // Every update advances the sync watermark so the change is pushed.
+    if (companion is WalletAllowancesCompanion) {
+      companion = companion.copyWith(updatedAt: Value(DateTime.now()));
+    } else if (companion is WalletAllowance) {
+      companion = companion.copyWith(updatedAt: DateTime.now());
+    }
     if (walletId == null) {
       return update(walletAllowances).replace(companion);
     }

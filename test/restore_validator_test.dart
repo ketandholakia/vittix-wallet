@@ -82,10 +82,11 @@ void main() {
         .into(db.wallets)
         .insert(const WalletsCompanion(name: Value('Wallet A')));
     await insertOwnerMember();
+    // Fabricate the orphan with foreign keys disabled on this connection:
+    // the validator under test re-checks references with FKs enforced.
+    await db.customStatement('PRAGMA foreign_keys = OFF');
     await insertTransaction(accountId: 999);
-    // The application keeps foreign keys disabled, so remove the account
-    // directly to fabricate the orphan.
-    await db.customStatement('DELETE FROM accounts WHERE id = 1');
+    await db.customStatement('PRAGMA foreign_keys = ON');
 
     final result = await validator.validateCandidateDatabase(
       candidateFile(),
@@ -103,8 +104,9 @@ void main() {
         .into(db.wallets)
         .insert(const WalletsCompanion(name: Value('Wallet A')));
     await insertOwnerMember();
+    await db.customStatement('PRAGMA foreign_keys = OFF');
     await insertTransaction(categoryId: 999);
-    await db.customStatement('DELETE FROM categories WHERE id = 1');
+    await db.customStatement('PRAGMA foreign_keys = ON');
 
     final result = await validator.validateCandidateDatabase(
       candidateFile(),

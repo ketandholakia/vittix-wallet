@@ -1,6 +1,6 @@
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart';
-import 'package:vittix_wallet/domain/repositories/transaction_repository.dart';
+import 'package:vittix_wallet/features/transactions/domain/transaction_repository.dart';
 
 class DeleteTransactions {
   final TransactionRepository repository;

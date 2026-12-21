@@ -1,5 +1,5 @@
-import 'package:vittix_wallet/domain/entities/monthly_report.dart';
-import 'package:vittix_wallet/domain/repositories/transaction_repository.dart';
+import 'package:vittix_wallet/features/reports/domain/monthly_report.dart';
+import 'package:vittix_wallet/features/transactions/domain/transaction_repository.dart';
 
 class GetMonthlySummary {
   final TransactionRepository repository;

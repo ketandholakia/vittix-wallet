@@ -1,8 +1,8 @@
 import 'package:drift/drift.dart';
-import 'package:vittix_wallet/data/local/app_database.dart' as db;
-import 'package:vittix_wallet/data/local/mappers/budget_mapper.dart';
-import 'package:vittix_wallet/domain/entities/budget.dart';
-import 'package:vittix_wallet/domain/repositories/budget_repository.dart';
+import 'package:vittix_wallet/core/database/app_database.dart' as db;
+import 'package:vittix_wallet/features/budgets/data/budget_mapper.dart';
+import 'package:vittix_wallet/features/budgets/domain/budget.dart';
+import 'package:vittix_wallet/features/budgets/data/budget_repository.dart';
 
 class BudgetRepositoryImpl implements BudgetRepository {
   final db.BudgetDao _budgetDao;

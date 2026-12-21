@@ -9,7 +9,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vittix_wallet/core/database/database_encryption.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/services/backup_service.dart';
 import 'package:vittix_wallet/core/services/restore_coordinator.dart';
 import 'package:vittix_wallet/core/services/restore_validator.dart';
@@ -65,5 +65,9 @@ final backupRecoveryControllerProvider = Provider.autoDispose((ref) {
   return BackupRecoveryController(
     backupService: ref.watch(backupServiceProvider),
     restoreCoordinator: ref.watch(_coordinatorProvider),
+    // In-app restores swap the database file, so the open connection must be
+    // closed first; the screen invalidates databaseProvider afterwards so the
+    // next read reopens the restored database.
+    closeLiveDatabase: () => ref.read(databaseProvider).close(),
   );
 });

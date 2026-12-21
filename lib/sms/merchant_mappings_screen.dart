@@ -2,7 +2,7 @@ import 'package:vittix_wallet/features/users/presentation/active_actor_provider.
 import 'package:vittix_wallet/core/database/app_database.dart'
     hide Column, Category;
 import 'package:flutter/material.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -34,7 +34,11 @@ class FamilyAutomationDashboard extends ConsumerWidget {
         ],
       ),
       loading: () => const SizedBox.shrink(),
-      error: (e, _) => Text('$e'),
+      error: (e, stack) {
+        // Never surface raw exception text to users; log it instead.
+        debugPrint('Cashflow projection unavailable: $e\n$stack');
+        return const Text('Summary unavailable');
+      },
     );
   }
 }

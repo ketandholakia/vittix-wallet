@@ -1,4 +1,4 @@
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 
 abstract class CategoryRepository {
   /// Active categories only unless [includeArchived] is true.

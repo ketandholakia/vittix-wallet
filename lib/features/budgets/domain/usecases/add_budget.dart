@@ -1,5 +1,5 @@
-import 'package:vittix_wallet/domain/entities/budget.dart';
-import 'package:vittix_wallet/domain/repositories/budget_repository.dart';
+import 'package:vittix_wallet/features/budgets/domain/budget.dart';
+import 'package:vittix_wallet/features/budgets/data/budget_repository.dart';
 
 class AddBudget {
   final BudgetRepository repository;

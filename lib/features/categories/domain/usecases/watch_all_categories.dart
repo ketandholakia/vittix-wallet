@@ -1,5 +1,5 @@
-import 'package:vittix_wallet/domain/entities/category.dart';
-import 'package:vittix_wallet/domain/repositories/category_repository.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
+import 'package:vittix_wallet/features/categories/data/category_repository.dart';
 
 class WatchAllCategories {
   final CategoryRepository repository;

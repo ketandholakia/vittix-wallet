@@ -687,11 +687,12 @@ void main() {
             createdAt: now,
             updatedAt: now,
           );
-          // The transaction repo uses walletIdB context, but the account belongs to walletIdA
-          // The transaction will be created in Wallet B but with an account from Wallet A
-          // This is a known limitation - the transaction repo doesn't validate account ownership
-          // But the recurring template is correctly scoped to Wallet A
-          await txRepoB.addTransaction(tx);
+          // The transaction repo rejects cross-wallet account references, so
+          // Wallet B cannot ledger a transaction against Wallet A's account.
+          await expectLater(
+            txRepoB.addTransaction(tx),
+            throwsA(isA<WalletPermissionDeniedException>()),
+          );
           // Verify the recurring template is still only in Wallet A
           final templatesB = await makeRepo(walletIdB).getActiveTemplates();
           expect(templatesB.length, 0);

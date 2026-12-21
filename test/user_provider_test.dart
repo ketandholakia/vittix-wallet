@@ -10,7 +10,7 @@ import 'package:vittix_wallet/core/database/app_database.dart'
         isNull,
         isNotNull;
 import 'package:vittix_wallet/core/database/database_enums.dart' as db_enums;
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/features/users/presentation/user_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

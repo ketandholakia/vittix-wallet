@@ -585,7 +585,7 @@ The P2-4 milestone closes identified wallet-isolation, authorization, audit-attr
 ## Release hardening current state (2026-11)
 
 - **Database:** SQLCipher, fail-closed key resolution, recovery screen, atomic
-  restore, schema v19. Migrations live in one function per version under
+  restore, schema v25. Migrations live in one function per version under
   `core/database/migrations/`; DAOs live in `core/database/daos/`.
 - **Money:** stored as integer minor units; the v18 migration upgrades legacy
   REAL columns with half-away-from-zero rounding. The Dart API keeps doubles at
@@ -607,3 +607,46 @@ The P2-4 milestone closes identified wallet-isolation, authorization, audit-attr
   Nextcloud push is still missing; the `lib/data`/`lib/domain` shim layer and
   several dashboard/settings stub providers remain; a full money API migration
   is deliberately deferred.
+
+## Deep-audit remediation current state (2026-12-21)
+
+- **Database:** foreign keys are enforced (`PRAGMA foreign_keys = ON` in
+  `beforeOpen`); the schema's CASCADE/RESTRICT/SET NULL actions fire. Account
+  deletion writes its audit event before the delete so the account→membership
+  cascade cannot break the audit. Schema v23.
+- **Ingestion:** the SMS parser drops OTP/promotional/future-tense/failed
+  messages (mirroring the Android capture gate); e-mandate messages become
+  recurring templates whose first due date is rolled past today
+  (`firstUpcomingOccurrence`), so no catch-up expenses are fabricated.
+- **Wallet RBAC:** only owners can grant the owner role; role changes preserve
+  `wallet_members.userId`; the transaction repository validates that referenced
+  accounts belong to the active wallet.
+- **Backup/restore:** in-app restores close the live database before the swap
+  (both V1 and coordinator paths); verify-backup writes plaintext candidates
+  only to app-private temp storage.
+- **Sync:** remote updates preserve columns the payload omits (transfer group,
+  payment method, refund link, archive state); tombstones are retained for 30
+  days and pruned by age instead of being deleted after the first push; the
+  remote-deletion path never erases local tombstones; per-row merge errors are
+  logged without aborting the sync; simulated sync defaults to off and the
+  whole feature stays behind `kCloudSyncEnabled = false`. Wallets/members are
+  still matched by device-local row ids — uuid identity remains the gating
+  redesign for enabling sync.
+- **Dashboard:** member/family/allowance/insight summaries use wallet-scoped
+  SQL aggregates that recompute on transaction table updates; the
+  `cashflowProjection` stub is implemented; goal schedules are wallet-scoped
+  via a join to wallet goals; transfers are classified by `transferGroupId`
+  with a legacy note-prefix fallback.
+- **Sync identity (2026-12-21):** wallets and members are matched by uuid
+  (schema v24 added `wallet_members.uuid`); the payload carries `walletUuid`
+  and the response validation rejects foreign wallets by uuid. Member rows are
+  never created from remote payloads — role/activity updates land through the
+  uuid update path, inserts happen only through the invitation flow.
+- **Nextcloud transport (2026-12-21):** full download-merge-upload round trip
+  against a per-wallet state file named by the wallet uuid; the merge rules are
+  shared with the simulated server; uploads happen before local application so
+  a failure leaves this device untouched.
+- **Payload compaction (schema v25, 2026-12-21):** every synced table carries
+  an `updatedAt` watermark; the sync payload applies a per-table cutoff filter
+  and updates advance the watermark, so pushes carry only changes since the
+  last sync instead of the full tables.

@@ -38,12 +38,17 @@ class DatabaseRecoveryService {
   /// [sqlcipherMigrator] defaults to the production `sqlcipher_export`
   /// conversion; tests inject a stub because desktop test builds of SQLite
   /// lack `sqlcipher_export`.
+  ///
+  /// [closeLiveDatabase] closes an in-app database connection before the file
+  /// swap. Startup recovery leaves it null (no instance exists); callers that
+  /// restore into a running app must provide it.
   static Future<void> restoreFromBackup({
     required File backupFile,
     String? passphrase,
     String? databaseKey,
     int currentSchemaVersion = kCurrentSchemaVersion,
     DatabaseMigration sqlcipherMigrator = DatabaseEncryption.migrateToEncrypted,
+    Future<void> Function()? closeLiveDatabase,
   }) async {
     final live = await liveDatabaseFile();
     await BackupService.createCoordinator().run(
@@ -55,10 +60,10 @@ class DatabaseRecoveryService {
         containerPassphraseProvider: passphrase == null
             ? null
             : () async => passphrase,
-        // No live database instance exists during startup recovery — there is
-        // nothing to close. The coordinator's reopen proof verifies the
-        // swapped file instead, and a failure rolls back to the `.bak`.
-        closeLiveDatabase: null,
+        // During startup recovery no live database instance exists. The
+        // coordinator's reopen proof verifies the swapped file instead, and a
+        // failure rolls back to the `.bak`.
+        closeLiveDatabase: closeLiveDatabase,
         allowedFormats: RestoreCoordinator.allFormats,
         sqlcipherMigrator: sqlcipherMigrator,
       ),

@@ -1,10 +1,10 @@
 import 'package:drift/drift.dart';
-import 'package:vittix_wallet/data/local/app_database.dart' as db;
-import 'package:vittix_wallet/data/local/mappers/transaction_mapper.dart';
-import 'package:vittix_wallet/domain/entities/category.dart';
+import 'package:vittix_wallet/core/database/app_database.dart' as db;
+import 'package:vittix_wallet/features/transactions/data/transaction_mapper.dart';
+import 'package:vittix_wallet/features/categories/domain/category.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart';
-import 'package:vittix_wallet/domain/entities/trend_data_point.dart';
-import 'package:vittix_wallet/domain/repositories/transaction_repository.dart';
+import 'package:vittix_wallet/features/reports/domain/trend_data_point.dart';
+import 'package:vittix_wallet/features/transactions/domain/transaction_repository.dart';
 import 'package:uuid/uuid.dart';
 
 class TransactionRepositoryImpl implements TransactionRepository {
@@ -25,6 +25,26 @@ class TransactionRepositoryImpl implements TransactionRepository {
 
   db.WalletDao get _auditDao =>
       _walletDao ?? db.WalletDao(_transactionDao.attachedDatabase);
+
+  /// A transaction may only reference an account that belongs to this wallet.
+  ///
+  /// `transactions.accountId` carries no wallet-scoped foreign key and the
+  /// live connection does not enforce foreign keys, so this is checked here:
+  /// without it, a transaction could debit an account of another wallet and
+  /// that wallet's balance would silently ignore the amount.
+  Future<void> _assertAccountInWallet(int accountId) async {
+    final database = _transactionDao.attachedDatabase;
+    final row =
+        await (database.select(database.accounts)..where(
+              (a) => a.id.equals(accountId) & a.walletId.equals(walletId),
+            ))
+            .getSingleOrNull();
+    if (row == null) {
+      throw db.WalletPermissionDeniedException(
+        'Account $accountId does not belong to wallet $walletId.',
+      );
+    }
+  }
 
   Future<void> _insertAuditEvent({
     required String action,
@@ -64,6 +84,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
     );
     final database = _transactionDao.attachedDatabase;
     await database.transaction(() async {
+      await _assertAccountInWallet(transaction.account.id);
       final id = await _transactionDao.insertTransaction(
         companion.copyWith(walletId: Value(walletId)),
         walletId,
@@ -126,6 +147,8 @@ class TransactionRepositoryImpl implements TransactionRepository {
     // Both legs are written in one transaction, so a crash can no longer leave
     // money debited from one account without being credited to the other.
     await database.transaction(() async {
+      await _assertAccountInWallet(outgoing.account.id);
+      await _assertAccountInWallet(incoming.account.id);
       for (final leg in [outgoing, incoming]) {
         final companion = leg.toCompanion().copyWith(
           id: const Value.absent(),
@@ -159,6 +182,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
     final database = _transactionDao.attachedDatabase;
     final now = DateTime.now();
     await database.transaction(() async {
+      await _assertAccountInWallet(adjustment.account.id);
       final companion = adjustment.toCompanion().copyWith(
         id: const Value.absent(),
         walletId: Value(walletId),
@@ -320,6 +344,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
     final companion = transaction.toCompanion();
     final database = _transactionDao.attachedDatabase;
     await database.transaction(() async {
+      await _assertAccountInWallet(transaction.account.id);
       final updated = await _transactionDao.updateTransaction(
         companion.copyWith(walletId: Value(walletId)),
         walletId,

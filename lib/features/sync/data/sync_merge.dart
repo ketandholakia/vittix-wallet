@@ -11,7 +11,13 @@
 /// * Timestamps within [syncConflictWindow] are ambiguous: the local row is
 ///   kept and the remote payload is recorded as a conflict instead of being
 ///   dropped silently.
+/// * A row that fails to apply is skipped and counted, so one corrupt remote
+///   entry cannot abort the whole sync. Wallet-permission rejections are not
+///   bad rows and still abort the sync.
 library;
+
+import 'package:vittix_wallet/core/database/app_database.dart';
+import 'package:vittix_wallet/core/utils/app_logger.dart';
 
 /// Remote timestamps further ahead than this are treated as clock skew.
 const Duration syncClockSkewTolerance = Duration(minutes: 5);
@@ -48,13 +54,14 @@ class SyncMergeStats {
   int conflicts = 0;
   int skippedClockSkew = 0;
   int blockedByTombstone = 0;
+  int errors = 0;
 
   @override
   String toString() =>
       'SyncMergeStats(inserted: $inserted, updated: $updated, '
       'keptLocal: $keptLocal, conflicts: $conflicts, '
       'skippedClockSkew: $skippedClockSkew, '
-      'blockedByTombstone: $blockedByTombstone)';
+      'blockedByTombstone: $blockedByTombstone, errors: $errors)';
 }
 
 /// Merges [changes] into the local store using the caller's per-entity
@@ -83,37 +90,51 @@ Future<SyncMergeStats> mergeEntityChanges<T>({
   for (final raw in changes) {
     final data = raw as Map<String, dynamic>;
     final uuid = uuidOf(data);
-    final remoteAt = remoteUpdatedAt(data);
+    try {
+      final remoteAt = remoteUpdatedAt(data);
 
-    final tombstoneAt = tombstoneByKey?['$entity:$uuid'];
-    if (tombstoneAt != null && !tombstoneAt.isBefore(remoteAt)) {
-      stats.blockedByTombstone++;
-      continue;
-    }
+      final tombstoneAt = tombstoneByKey?['$entity:$uuid'];
+      if (tombstoneAt != null && !tombstoneAt.isBefore(remoteAt)) {
+        stats.blockedByTombstone++;
+        continue;
+      }
 
-    if (remoteAt.isAfter(clock.add(syncClockSkewTolerance))) {
-      stats.skippedClockSkew++;
-      continue;
-    }
+      if (remoteAt.isAfter(clock.add(syncClockSkewTolerance))) {
+        stats.skippedClockSkew++;
+        continue;
+      }
 
-    final local = await findLocal(uuid);
-    if (local == null) {
-      await insertRemote(data);
-      stats.inserted++;
-      continue;
-    }
+      final local = await findLocal(uuid);
+      if (local == null) {
+        await insertRemote(data);
+        stats.inserted++;
+        continue;
+      }
 
-    switch (resolveSyncConflict(localUpdatedAt(local), remoteAt, now: clock)) {
-      case SyncMergeAction.takeRemote:
-        await updateRemote(local, data);
-        stats.updated++;
-      case SyncMergeAction.keepLocal:
-        stats.keptLocal++;
-      case SyncMergeAction.conflict:
-        if (recordConflict != null) {
-          await recordConflict(data, local);
-        }
-        stats.conflicts++;
+      switch (resolveSyncConflict(
+        localUpdatedAt(local),
+        remoteAt,
+        now: clock,
+      )) {
+        case SyncMergeAction.takeRemote:
+          await updateRemote(local, data);
+          stats.updated++;
+        case SyncMergeAction.keepLocal:
+          stats.keptLocal++;
+        case SyncMergeAction.conflict:
+          if (recordConflict != null) {
+            await recordConflict(data, local);
+          }
+          stats.conflicts++;
+      }
+    } on WalletPermissionDeniedException {
+      // Cross-wallet rejections are security signals, not bad rows: the whole
+      // sync must fail rather than quietly continue.
+      rethrow;
+    } on Object catch (error, stackTrace) {
+      // One corrupt remote entry must not abort the whole sync.
+      stats.errors++;
+      AppLogger.warn('Sync merge failed for $entity:$uuid', error, stackTrace);
     }
   }
 

@@ -1,7 +1,7 @@
 import 'package:vittix_wallet/features/users/presentation/active_actor_provider.dart';
 import 'package:vittix_wallet/core/database/app_database.dart' as db;
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/providers/usecase_providers.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:vittix_wallet/features/family/data/wallet_invitation_repository.dart';

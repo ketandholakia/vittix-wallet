@@ -2,6 +2,53 @@
 
 All notable changes to Vittix Wallet are recorded here, one entry per task.
 
+## Audit remediation — correctness, isolation and FK enforcement (2026-12-21)
+
+- Sync identity rebuilt on uuids: schema v24 adds `wallet_members.uuid`;
+  wallets and members are matched by uuid across devices instead of
+  device-local row ids, and foreign member inserts are skipped (their account
+  binding is device-local).
+- Nextcloud sync now performs a full download-merge-upload round trip against
+  a per-wallet state file (`vittix_sync_<walletUuid>.json`) using the same
+  merge rules as the simulated server; upload failures leave the local
+  database untouched.
+- Fixed latent sync bugs: wallet payloads carried epoch-0 timestamps
+  (`strftime` on integer timestamps), the response filter dropped rows without
+  `updatedAt` (member changes never round-tripped), and the generic-server
+  branch JSON-encoded raw `DateTime`s.
+- Removed dead code: `lib/api/web_dashboard_ui.dart` and all 43 re-export
+  shims; import sites point at the real feature modules.
+- Payload compaction (schema v25): the synced tables without an `updatedAt`
+  watermark gained one with a backfilling migration; sync pushes now carry
+  only rows changed since the last cutoff.
+
+- Restored the deleted `test/` tree and tracked the untracked Kotlin capture
+  files; the previous state could not build or pass CI from a fresh clone.
+- SMS import: OTP/promotional/future-tense/failed messages no longer become
+  transactions; e-mandate templates start with a future due date
+  (`firstUpcomingOccurrence`) so no catch-up expenses are fabricated;
+  duplicate-skipped candidates record their hash.
+- Wallet RBAC: only owners can grant the owner role; role changes preserve
+  `wallet_members.userId`; sync skips member payloads that would remove the
+  last active owner.
+- Transactions: the repository rejects accounts that belong to another wallet.
+- Backup: in-app restore closes the live database before the file swap;
+  verify-backup writes plaintext candidates to app-private temp storage.
+- Startup: an initialization failure now offers the database recovery screen.
+- Database: foreign keys are enforced via `PRAGMA foreign_keys = ON` in
+  `beforeOpen`; the account-deletion audit is written before the delete to
+  respect the new cascade order.
+- Sync: remote updates preserve transfer/payment-method/refund/archive
+  columns; tombstones are retained for 30 days (age-pruned) and are no longer
+  erased when a deletion echoes back; per-row merge errors are logged instead
+  of aborting; simulated sync defaults to off.
+- Dashboard: summary providers aggregate in SQL scoped by wallet and recompute
+  on transaction changes; the `cashflowProjection` stub is implemented; goal
+  schedules are wallet-scoped; transfers classify by `transferGroupId`.
+- Docs: README/analysis updated to schema v23 and the current sync/FK
+  behaviour; roadmap records the remaining sync-identity and Nextcloud-push
+  work.
+
 ## P0-1 — Android signing and identity
 
 - Removed the debug `signingConfig` from the `release` build type.

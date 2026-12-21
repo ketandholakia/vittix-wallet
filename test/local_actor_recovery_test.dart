@@ -127,6 +127,10 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(db),
           activeActorProvider.overrideWith((ref) => Stream.value(owner)),
+          // Simulated sync is opt-in now (the default is off).
+          isSimulatedSyncProvider.overrideWith(
+            (ref) => IsSimulatedSyncNotifier(null)..updateIsSimulatedSync(true),
+          ),
         ],
       );
       container = context;

@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:vittix_wallet/features/accounts/data/account_mapper.dart';
-import 'package:vittix_wallet/data/local/app_database.dart' as db;
-import 'package:vittix_wallet/data/local/mappers/category_mapper.dart';
+import 'package:vittix_wallet/core/database/app_database.dart' as db;
+import 'package:vittix_wallet/features/categories/data/category_mapper.dart';
 import 'package:vittix_wallet/domain/entities/transaction.dart' as domain;
 import 'package:vittix_wallet/features/transactions/domain/payment_method.dart';
 
@@ -17,6 +17,7 @@ extension TransactionWithDetailsMapper on db.TransactionWithDetails {
       account: account.toDomain(),
       paymentMethod: PaymentMethodX.tryParse(transaction.paymentMethod),
       refundOfId: transaction.refundOfId,
+      transferGroupId: transaction.transferGroupId,
       // payee: payee != null ? domain.Payee(id: payee!.id, name: payee!.name) : null,
       tags:
           [], // tags.map((t) => domain.Tag(id: t.id, name: t.name, color: t.color)).toList(),
@@ -40,6 +41,7 @@ extension TransactionDomainMapper on domain.Transaction {
       accountId: Value(account.id),
       paymentMethod: Value(paymentMethod?.name),
       refundOfId: Value(refundOfId),
+      transferGroupId: Value(transferGroupId),
       // payeeId: Value(payee?.id),
     );
   }
