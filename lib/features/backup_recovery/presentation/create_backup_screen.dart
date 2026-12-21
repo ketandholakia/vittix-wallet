@@ -13,7 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/features/backup_recovery/application/backup_recovery_providers.dart';
 import 'package:vittix_wallet/features/backup_recovery/application/backup_recovery_state.dart';
 

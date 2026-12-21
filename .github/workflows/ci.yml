@@ -1,25 +1,20 @@
 name: CI
 
 # ---------------------------------------------------------------------------
-# TEMPORARY REPORT-ONLY MODE
+# ENFORCING MODE
 #
-# Validation runs and is reported, but does not fail the build while the
-# baseline is established. This is controlled by REPORT_ONLY below; it is the
-# ONLY switch. Individual steps deliberately keep `continue-on-error: true`
-# (so every check still runs and reports) and the final "Enforcement gate"
-# step turns the collected outcomes into a pass/fail decision.
-#
-# To make CI blocking:
-#   1. Confirm the pinned Flutter version matches .metadata.
-#   2. Set REPORT_ONLY to "false".
-#   3. Delete this comment block and the "report-only" wording in the summary.
+# Every step keeps `continue-on-error: true` (so all checks still run and
+# report) and the final "Enforcement gate" step turns the collected outcomes
+# into a pass/fail decision. Set REPORT_ONLY to "true" to return to
+# informational runs while a broken baseline is being repaired.
 #
 # Do not remove `continue-on-error` without also updating the gate: the gate
 # is what makes failures observable in both modes.
 #
 # integration_test/ is NOT run here: it requires an Android device or emulator
 # and is documented as a manual/device step in
-# docs/development/DEVELOPMENT_ENVIRONMENT.md.
+# docs/development/DEVELOPMENT_ENVIRONMENT.md. The Kotlin capture-gate unit
+# tests (android/app/src/test) are likewise a local Gradle step today.
 # ---------------------------------------------------------------------------
 
 on:

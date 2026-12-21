@@ -2,7 +2,7 @@
 /*
 import 'package:vittix_wallet/core/database/app_database.dart' as db;
 import 'package:vittix_wallet/features/dashboard/presentation/dashboard_providers.dart';
-import 'package:vittix_wallet/core/providers/database_provider.dart';
+import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:vittix_wallet/features/family/domain/family_settlement_models.dart';
 import 'package:vittix_wallet/features/family/domain/wallet_permissions.dart';
