@@ -2,6 +2,7 @@ import 'package:vittix_wallet/features/users/presentation/active_actor_provider.
 import 'package:vittix_wallet/core/database/app_database.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:vittix_wallet/features/family/domain/wallet_permissions.dart';
+import 'package:vittix_wallet/features/family/presentation/wallet_invitation_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,14 +14,27 @@ class WalletMembersScreen extends ConsumerWidget {
     final membersAsync = ref.watch(currentWalletMembersProvider);
     final roleAsync = ref.watch(currentWalletRoleProvider);
     final permissions = ref.watch(walletPermissionServiceProvider);
+    final canManage = permissions.canManageMembers(roleAsync.asData?.value);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Wallet members')),
+      appBar: AppBar(
+        title: const Text('Wallet members'),
+        actions: [
+          IconButton(
+            tooltip: 'Invite member',
+            onPressed: canManage
+                ? () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const WalletInvitationScreen(),
+                    ),
+                  )
+                : null,
+            icon: const Icon(Icons.person_add),
+          ),
+        ],
+      ),
       body: membersAsync.when(
         data: (members) {
-          final canManage = permissions.canManageMembers(
-            roleAsync.asData?.value,
-          );
           return ListView.separated(
             padding: const EdgeInsets.all(16),
             itemCount: members.length,

@@ -24,7 +24,10 @@ final walletInvitationRepositoryProvider = Provider<WalletInvitationRepository>(
 final walletInvitationServiceProvider = Provider<WalletInvitationService>((
   ref,
 ) {
-  return WalletInvitationService(ref.watch(walletInvitationRepositoryProvider));
+  return WalletInvitationService(
+    ref.watch(walletInvitationRepositoryProvider),
+    walletDao: ref.watch(walletDaoProvider),
+  );
 });
 
 final walletInvitationsProvider = StreamProvider<List<db.WalletInvitation>>((
@@ -187,7 +190,16 @@ class _WalletInvitationScreenState
                   .read(walletDaoProvider)
                   .getInvitationById(invitationId);
               if (invitation == null) return;
-              final code = service.buildInvitationCode(invitation);
+              final walletRow =
+                  await (ref
+                          .watch(databaseProvider)
+                          .select(ref.watch(databaseProvider).wallets)
+                        ..where((w) => w.id.equals(walletId)))
+                      .getSingleOrNull();
+              final code = service.buildInvitationCode(
+                invitation,
+                walletUuid: walletRow?.uuid,
+              );
               setState(() {
                 _lastCode = code;
                 _preview = invitation;
@@ -234,13 +246,19 @@ class _WalletInvitationScreenState
                       _preview!.status == db.WalletInvitationStatus.pending
                       ? () async {
                           try {
+                            final actor = await ref.read(
+                              activeActorProvider.future,
+                            );
                             await ref
                                 .read(walletInvitationRepositoryProvider)
                                 .acceptInvitation(
                                   invitationId: _preview!.id,
                                   token: _preview!.token,
                                   activeAccountId: _preview!.accountId,
-                                  walletId: walletId,
+                                  walletId: _preview!.walletId,
+                                  // The accepting device binds the membership
+                                  // to its own local account.
+                                  memberAccountId: actor?.accountId,
                                 );
                             ref.invalidate(walletInvitationsProvider);
                             setState(() {

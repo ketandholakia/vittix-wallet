@@ -662,6 +662,15 @@ class WalletDao extends DatabaseAccessor<AppDatabase> with _$WalletDaoMixin {
         );
   }
 
+  /// Resolves a wallet's local row id from its device-independent uuid
+  /// (cross-device invitations and sync identity).
+  Future<int?> getWalletIdByUuid(String uuid) async {
+    final row = await (select(
+      wallets,
+    )..where((w) => w.uuid.equals(uuid))).getSingleOrNull();
+    return row?.id;
+  }
+
   // --- Wallet-scoped Activity operations (P2-3) ---
 
   Future<int> insertActivity(
