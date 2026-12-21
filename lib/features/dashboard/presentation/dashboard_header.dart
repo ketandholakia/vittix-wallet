@@ -1,4 +1,4 @@
-import 'package:vittix_wallet/domain/entities/monthly_report.dart';
+import 'package:vittix_wallet/features/reports/domain/monthly_report.dart';
 import 'package:vittix_wallet/features/settings/presentation/settings_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

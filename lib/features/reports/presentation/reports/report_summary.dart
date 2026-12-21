@@ -11,12 +11,10 @@ import 'package:vittix_wallet/domain/entities/transaction.dart' as domain;
 import 'package:vittix_wallet/features/accounts/domain/account.dart';
 import 'package:vittix_wallet/features/categories/domain/category.dart';
 
-/// Transfers are stored as one expense and one income leg. The domain model
-/// does not carry transferGroupId, so they are recognised the same way
-/// TransactionListItem does: by the "[Transfer]" note prefix written by
-/// TransferFormScreen.
-bool isTransferLeg(domain.Transaction tx) =>
-    tx.note != null && tx.note!.startsWith('[Transfer]');
+/// Transfers are stored as one expense and one income leg. They are
+/// recognised by their transferGroupId, with a fallback to the "[Transfer]"
+/// note prefix for rows written before the group id existed.
+bool isTransferLeg(domain.Transaction tx) => domain.isTransferTransaction(tx);
 
 /// First day of [d]'s month.
 DateTime monthStart(DateTime d) => DateTime(d.year, d.month);

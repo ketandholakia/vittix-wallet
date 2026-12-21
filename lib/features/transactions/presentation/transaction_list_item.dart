@@ -36,8 +36,7 @@ class TransactionListItem extends ConsumerWidget {
     final amountPrefix = isExpense ? '-' : '+';
     final currencyFormat = ref.watch(currencyFormatProvider);
 
-    final isTransfer =
-        transaction.note != null && transaction.note!.startsWith('[Transfer]');
+    final isTransfer = isTransferTransaction(transaction);
 
     return ListTile(
       selected: selected,
@@ -57,7 +56,12 @@ class TransactionListItem extends ConsumerWidget {
                 size: 20,
               ),
             ),
-      title: Text(isTransfer ? transaction.note! : transaction.category.name),
+      title: Text(
+        isTransfer
+            ? (transaction.note?.replaceFirst('[Transfer]', '').trim() ??
+                  'Transfer')
+            : transaction.category.name,
+      ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
