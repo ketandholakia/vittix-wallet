@@ -10,10 +10,23 @@ void main() {
   late AppDatabase db;
   late WalletInvitationRepositoryImpl repository;
 
+  // resetDatabase reseeds the default accounts with fresh autoincrement ids,
+  // so resolve the real ids instead of assuming 1 and 2 (foreign keys on
+  // wallet_members.accountId reject stale references).
+  late int ownerAccountId;
+  late int memberAccountId;
+  late int thirdAccountId;
+
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     await db.resetDatabase();
     repository = WalletInvitationRepositoryImpl(db.walletDao);
+    final defaults = await db.select(db.accounts).get();
+    ownerAccountId = defaults[0].id;
+    memberAccountId = defaults[1].id;
+    thirdAccountId = defaults.length > 2
+        ? defaults[2].id
+        : ownerAccountId + 100;
   });
 
   tearDown(() async {
@@ -33,7 +46,7 @@ void main() {
         db.walletDao,
         WalletMembersCompanion.insert(
           walletId: walletId,
-          accountId: 2,
+          accountId: memberAccountId,
           role: WalletRole.admin,
         ),
       );
@@ -42,9 +55,9 @@ void main() {
       expect(
         () => repository.createInvitation(
           walletId: walletId,
-          invitedAccountId: 3,
+          invitedAccountId: thirdAccountId,
           role: WalletRole.owner,
-          invitedByAccountId: 2,
+          invitedByAccountId: memberAccountId,
         ),
         throwsA(
           isA<Exception>().having(
@@ -69,16 +82,16 @@ void main() {
         db.walletDao,
         WalletMembersCompanion.insert(
           walletId: walletId,
-          accountId: 1,
+          accountId: ownerAccountId,
           role: WalletRole.owner,
         ),
       );
 
       final invitationId = await repository.createInvitation(
         walletId: walletId,
-        invitedAccountId: 2,
+        invitedAccountId: memberAccountId,
         role: WalletRole.member,
-        invitedByAccountId: 1, // 1 is OWNER
+        invitedByAccountId: ownerAccountId, // 1 is OWNER
       );
 
       final invitation = await db.walletDao.getInvitationById(invitationId);
@@ -89,7 +102,7 @@ void main() {
         () => repository.acceptInvitation(
           invitationId: invitationId,
           token: invitation!.token,
-          activeAccountId: 3,
+          activeAccountId: thirdAccountId,
           walletId: walletId,
         ),
         throwsA(
@@ -113,16 +126,16 @@ void main() {
       db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
-        accountId: 1,
+        accountId: ownerAccountId,
         role: WalletRole.owner,
       ),
     );
 
     final invitationId = await repository.createInvitation(
       walletId: walletId,
-      invitedAccountId: 2,
+      invitedAccountId: memberAccountId,
       role: WalletRole.member,
-      invitedByAccountId: 1,
+      invitedByAccountId: ownerAccountId,
     );
 
     // Try to accept with wrong token
@@ -130,7 +143,7 @@ void main() {
       () => repository.acceptInvitation(
         invitationId: invitationId,
         token: 'invalid-token',
-        activeAccountId: 2,
+        activeAccountId: memberAccountId,
         walletId: walletId,
       ),
       throwsA(
@@ -155,16 +168,16 @@ void main() {
         db.walletDao,
         WalletMembersCompanion.insert(
           walletId: walletId,
-          accountId: 1,
+          accountId: ownerAccountId,
           role: WalletRole.owner,
         ),
       );
 
       final invitationId = await repository.createInvitation(
         walletId: walletId,
-        invitedAccountId: 2,
+        invitedAccountId: memberAccountId,
         role: WalletRole.member,
-        invitedByAccountId: 1,
+        invitedByAccountId: ownerAccountId,
       );
 
       final invitation = await db.walletDao.getInvitationById(invitationId);
@@ -172,7 +185,7 @@ void main() {
       await repository.acceptInvitation(
         invitationId: invitationId,
         token: invitation!.token,
-        activeAccountId: 2,
+        activeAccountId: memberAccountId,
         walletId: walletId,
       );
 
@@ -183,7 +196,10 @@ void main() {
       final acceptLog = activities
           .where((a) => a.action == 'INVITATION_ACCEPTED')
           .first;
-      expect(acceptLog.actorAccountId, equals(2)); // Target account accepted it
+      expect(
+        acceptLog.actorAccountId,
+        equals(memberAccountId),
+      ); // Target account accepted it
     },
   );
 
@@ -197,7 +213,7 @@ void main() {
       db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
-        accountId: 1,
+        accountId: ownerAccountId,
         role: WalletRole.owner,
       ),
     );
@@ -207,23 +223,23 @@ void main() {
       db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
-        accountId: 2,
+        accountId: memberAccountId,
         role: WalletRole.member,
       ),
     );
 
     final invitationId = await repository.createInvitation(
       walletId: walletId,
-      invitedAccountId: 3,
+      invitedAccountId: thirdAccountId,
       role: WalletRole.member,
-      invitedByAccountId: 1, // 1 is OWNER
+      invitedByAccountId: ownerAccountId, // 1 is OWNER
     );
 
     // Account 2 tries to revoke
     expect(
       () => repository.revokeInvitation(
         invitationId: invitationId,
-        activeAccountId: 2,
+        activeAccountId: memberAccountId,
         walletId: walletId,
       ),
       throwsA(isA<WalletPermissionDeniedException>()),
@@ -238,16 +254,16 @@ void main() {
       db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
-        accountId: 1,
+        accountId: ownerAccountId,
         role: WalletRole.owner,
       ),
     );
 
     final invitationId = await repository.createInvitation(
       walletId: walletId,
-      invitedAccountId: 2,
+      invitedAccountId: memberAccountId,
       role: WalletRole.member,
-      invitedByAccountId: 1,
+      invitedByAccountId: ownerAccountId,
     );
     final invitation = await db.walletDao.getInvitationById(invitationId);
 
@@ -255,7 +271,7 @@ void main() {
     await repository.acceptInvitation(
       invitationId: invitationId,
       token: invitation!.token,
-      activeAccountId: 2,
+      activeAccountId: memberAccountId,
       walletId: walletId,
     );
 
@@ -264,7 +280,7 @@ void main() {
       () => repository.acceptInvitation(
         invitationId: invitationId,
         token: invitation.token,
-        activeAccountId: 2,
+        activeAccountId: memberAccountId,
         walletId: walletId,
       ),
       throwsA(
@@ -285,21 +301,21 @@ void main() {
       db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
-        accountId: 1,
+        accountId: ownerAccountId,
         role: WalletRole.owner,
       ),
     );
 
     final invitationId = await repository.createInvitation(
       walletId: walletId,
-      invitedAccountId: 2,
+      invitedAccountId: memberAccountId,
       role: WalletRole.member,
-      invitedByAccountId: 1,
+      invitedByAccountId: ownerAccountId,
     );
 
     await repository.revokeInvitation(
       invitationId: invitationId,
-      activeAccountId: 1,
+      activeAccountId: ownerAccountId,
       walletId: walletId,
     );
     final invitation = await db.walletDao.getInvitationById(invitationId);
@@ -308,7 +324,7 @@ void main() {
       () => repository.acceptInvitation(
         invitationId: invitationId,
         token: invitation!.token,
-        activeAccountId: 2,
+        activeAccountId: memberAccountId,
         walletId: walletId,
       ),
       throwsA(
@@ -329,7 +345,7 @@ void main() {
       db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
-        accountId: 1,
+        accountId: ownerAccountId,
         role: WalletRole.owner,
       ),
     );
@@ -338,8 +354,8 @@ void main() {
     final invitationId = await db.walletDao.insertInvitation(
       WalletInvitationsCompanion.insert(
         walletId: walletId,
-        invitedByAccountId: const Value(1),
-        accountId: 2,
+        invitedByAccountId: Value(ownerAccountId),
+        accountId: memberAccountId,
         status: WalletInvitationStatus.pending,
         role: WalletRole.member,
         token: const Value('test-token'),
@@ -351,7 +367,7 @@ void main() {
       () => repository.acceptInvitation(
         invitationId: invitationId,
         token: 'test-token',
-        activeAccountId: 2,
+        activeAccountId: memberAccountId,
         walletId: walletId,
       ),
       throwsA(
@@ -376,7 +392,7 @@ void main() {
       db.walletDao,
       WalletMembersCompanion.insert(
         walletId: wallet1,
-        accountId: 1,
+        accountId: ownerAccountId,
         role: WalletRole.owner,
       ),
     );
@@ -384,16 +400,16 @@ void main() {
       db.walletDao,
       WalletMembersCompanion.insert(
         walletId: wallet2,
-        accountId: 1,
+        accountId: ownerAccountId,
         role: WalletRole.owner,
       ),
     );
 
     final invitationId = await repository.createInvitation(
       walletId: wallet1,
-      invitedAccountId: 2,
+      invitedAccountId: memberAccountId,
       role: WalletRole.member,
-      invitedByAccountId: 1,
+      invitedByAccountId: ownerAccountId,
     );
     final invitation = await db.walletDao.getInvitationById(invitationId);
 
@@ -402,7 +418,7 @@ void main() {
       () => repository.acceptInvitation(
         invitationId: invitationId,
         token: invitation!.token,
-        activeAccountId: 2,
+        activeAccountId: memberAccountId,
         walletId: wallet2,
       ),
       throwsA(
@@ -423,23 +439,23 @@ void main() {
       db.walletDao,
       WalletMembersCompanion.insert(
         walletId: walletId,
-        accountId: 1,
+        accountId: ownerAccountId,
         role: WalletRole.owner,
       ),
     );
 
     final invitationId = await repository.createInvitation(
       walletId: walletId,
-      invitedAccountId: 2,
+      invitedAccountId: memberAccountId,
       role: WalletRole.member,
-      invitedByAccountId: 1,
+      invitedByAccountId: ownerAccountId,
     );
     final invitation = await db.walletDao.getInvitationById(invitationId);
 
     await repository.acceptInvitation(
       invitationId: invitationId,
       token: invitation!.token,
-      activeAccountId: 2,
+      activeAccountId: memberAccountId,
       walletId: walletId,
     );
 

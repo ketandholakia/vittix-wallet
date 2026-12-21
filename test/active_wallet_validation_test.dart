@@ -15,6 +15,10 @@ void main() {
 
   late int accountUserA;
   late int accountUserB;
+  late int accountUserAInB;
+  late int accountUserAInC;
+  late int userA;
+  late int userB;
 
   setUp(() async {
     database = AppDatabase.forTesting(NativeDatabase.memory());
@@ -30,6 +34,14 @@ void main() {
     walletIdC = await database
         .into(database.wallets)
         .insert(const WalletsCompanion(name: Value('Wallet C')));
+
+    // Person identities come first: memberships reference them via userId.
+    userA = await database
+        .into(database.users)
+        .insert(const UsersCompanion(displayName: Value('User A')));
+    userB = await database
+        .into(database.users)
+        .insert(const UsersCompanion(displayName: Value('User B')));
 
     // Create Account User A and Account User B
     accountUserA = await database
@@ -62,43 +74,85 @@ void main() {
         walletId: walletIdA,
         accountId: accountUserA,
         role: WalletRole.owner,
+        userId: Value(userA),
       ),
     );
 
-    // Seed Wallet B memberships (User B = Owner, User A = Member)
+    // Seed Wallet B memberships (User B = Owner, User A = Member).
+    // Each membership references an account living in its own wallet: an
+    // account belongs to one wallet, and with foreign keys enforced the
+    // member row cascades away with that account. The person is expressed
+    // through the A7 userId identity instead of a shared account.
+    accountUserAInB = await database
+        .into(database.accounts)
+        .insert(
+          AccountsCompanion.insert(
+            walletId: Value(walletIdB),
+            name: 'User A in B',
+            type: AccountType.bank,
+            icon: 0,
+            color: '00FF00',
+          ),
+        );
     await seedWalletMember(
       walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdB,
         accountId: accountUserB,
         role: WalletRole.owner,
+        userId: Value(userB),
       ),
     );
     await seedWalletMember(
       walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdB,
-        accountId: accountUserA,
+        accountId: accountUserAInB,
         role: WalletRole.member,
+        userId: Value(userA),
       ),
     );
 
     // Wallet C has User B as active, but User A is INACTIVE member
+    accountUserAInC = await database
+        .into(database.accounts)
+        .insert(
+          AccountsCompanion.insert(
+            walletId: Value(walletIdC),
+            name: 'User A in C',
+            type: AccountType.bank,
+            icon: 0,
+            color: '00FF00',
+          ),
+        );
+    final accountUserBInC = await database
+        .into(database.accounts)
+        .insert(
+          AccountsCompanion.insert(
+            walletId: Value(walletIdC),
+            name: 'User B in C',
+            type: AccountType.bank,
+            icon: 0,
+            color: '0000FF',
+          ),
+        );
     await seedWalletMember(
       walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdC,
-        accountId: accountUserB,
+        accountId: accountUserBInC,
         role: WalletRole.owner,
+        userId: Value(userB),
       ),
     );
     await seedWalletMember(
       walletDao,
       WalletMembersCompanion.insert(
         walletId: walletIdC,
-        accountId: accountUserA,
+        accountId: accountUserAInC,
         role: WalletRole.member,
         isActive: const Value(false),
+        userId: Value(userA),
       ),
     );
   });
@@ -207,7 +261,7 @@ void main() {
 
       final success = await notifier.selectWallet(
         walletIdB,
-        actorAccountId: accountUserA,
+        actorUserId: userA,
       );
       expect(success, isTrue);
       expect(notifier.state, equals(walletIdB));
@@ -235,7 +289,7 @@ void main() {
 
         // User A deletes Wallet A
         await walletDao.deleteWallet(walletIdA, actorAccountId: accountUserA);
-        await notifier.revalidate(actorAccountId: accountUserA);
+        await notifier.revalidate(actorUserId: userA);
 
         // User A is also a member of Wallet B -> notifier switches to Wallet B
         expect(notifier.state, equals(walletIdB));
@@ -250,8 +304,8 @@ void main() {
 
         // User B deletes Wallet B and Wallet C (all accessible wallets for User B)
         await walletDao.deleteWallet(walletIdB, actorAccountId: accountUserB);
-        await walletDao.deleteWallet(walletIdC, actorAccountId: accountUserB);
-        await notifier.revalidate(actorAccountId: accountUserB);
+        await walletDao.deleteWallet(walletIdC, actorUserId: userB);
+        await notifier.revalidate(actorUserId: userB);
 
         expect(notifier.state, equals(0));
       },
@@ -266,12 +320,12 @@ void main() {
         // User B deactivates User A in Wallet B
         await walletDao.deactivateMember(
           walletIdB,
-          accountUserA,
+          accountUserAInB,
           actorAccountId: accountUserB,
         );
 
         // Revalidate for User A -> Wallet B is no longer valid for User A -> switches back to Wallet A
-        await notifier.revalidate(actorAccountId: accountUserA);
+        await notifier.revalidate(actorUserId: userA);
         expect(notifier.state, equals(walletIdA));
       },
     );
@@ -280,7 +334,7 @@ void main() {
       'Test 15 — Accessible Wallets List Only Contains User-Accessible Active Wallets',
       () async {
         final accessibleForUserA = await walletDao.getAccessibleWallets(
-          actorAccountId: accountUserA,
+          actorUserId: userA,
         );
         final accessibleIdsA = accessibleForUserA.map((w) => w.id).toList();
 
@@ -288,7 +342,7 @@ void main() {
         expect(accessibleIdsA, isNot(contains(walletIdC)));
 
         final accessibleForUserB = await walletDao.getAccessibleWallets(
-          actorAccountId: accountUserB,
+          actorUserId: userB,
         );
         final accessibleIdsB = accessibleForUserB.map((w) => w.id).toList();
 
