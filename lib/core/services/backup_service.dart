@@ -316,7 +316,12 @@ class BackupService {
     }
     Database? db;
     try {
-      db = sqlite3.open(sqlcipherSnapshot.path, mode: OpenMode.readOnly);
+      // Read-write is required even though the snapshot is only read: the
+      // connection flags propagate to attached databases, and the ATTACH
+      // below must create the plaintext output file. A read-only connection
+      // cannot create it (SQLITE_CANTOPEN), which is what the on-device
+      // "unable to open database" failure traced to.
+      db = sqlite3.open(sqlcipherSnapshot.path);
       db.execute(DatabaseEncryption.pragmaForKey(base64Key));
       final escaped = target.path.replaceAll("'", "''");
       db.execute("ATTACH DATABASE '$escaped' AS portable_backup KEY ''");
@@ -777,8 +782,12 @@ class BackupService {
   }
 
   /// Reopen proof shared with the coordinator: opens the database (with the
-  /// key when present) and checks its integrity.
-  static Future<bool> _opensAsDatabase(File file, String? databaseKey) async {
+  /// key when present) and checks its integrity. Public because the backup &
+  /// recovery feature wires this same proof into its shared coordinator —
+  /// a null key means the database is plaintext and must open as one; an
+  /// empty key must never be sent as `PRAGMA key` (SQLCipher would then fail
+  /// to read any database, plaintext or not).
+  static Future<bool> opensAsDatabase(File file, String? databaseKey) async {
     Database? db;
     try {
       db = sqlite3.open(file.path, mode: OpenMode.readOnly);
@@ -832,7 +841,7 @@ class BackupService {
             },
         isV1Container: BackupService.isEncryptedFile,
         decryptV1ToFile: BackupService.decryptToFile,
-        reopenVerifier: BackupService._opensAsDatabase,
+        reopenVerifier: BackupService.opensAsDatabase,
       ),
     );
   }

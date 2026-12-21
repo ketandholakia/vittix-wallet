@@ -8,7 +8,6 @@ library;
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:vittix_wallet/core/database/database_encryption.dart';
 import 'package:vittix_wallet/core/database/database_provider.dart';
 import 'package:vittix_wallet/core/services/backup_service.dart';
 import 'package:vittix_wallet/core/services/restore_coordinator.dart';
@@ -51,8 +50,11 @@ final _coordinatorProvider = Provider.autoDispose<RestoreCoordinator>((ref) {
           },
       isV1Container: BackupService.isEncryptedFile,
       decryptV1ToFile: BackupService.decryptToFile,
-      reopenVerifier: (File file, String? databaseKey) =>
-          DatabaseEncryption.opensWithKey(file, databaseKey ?? ''),
+      // The shared reopen proof (not an empty-key shim): a null key must
+      // verify the file as plaintext, never run `PRAGMA key = "x''"`, which
+      // fails on every database and turned a recoverable rollback into
+      // "could not be re-verified".
+      reopenVerifier: BackupService.opensAsDatabase,
     ),
   );
 });
