@@ -231,3 +231,62 @@ After the correction gate, review topic-based commit file groups and validate ac
 - [x] `flutter analyze` 0 issues; `flutter test` 444 passing — baseline recorded
   before P2-15 to P2-18. Those four changes were made without a Flutter
   toolchain available, so re-verification is still pending.
+
+## Deep-audit remediation pass (2026-12-21)
+
+Code-audit remediation on Flutter 3.50.3 / Dart 3.14.3 (CI still pins 3.47.9):
+779 tests pass, formatter clean, analyzer reports 0 errors/warnings and only
+`material_ui` deprecation infos from the newer local SDK. Foreign keys are now
+enforced (`PRAGMA foreign_keys = ON` in `beforeOpen`), with the account-delete
+audit reordered to survive the account→membership cascade.
+
+- [x] Restore the accidentally deleted `test/` tree and track the untracked
+      Kotlin capture files (a fresh clone of the previous HEAD could not build)
+- [x] SMS ingestion: OTP/promotional/future-tense messages can no longer become
+      transactions; e-mandate templates get a future first due date (no
+      fabricated catch-up expenses); duplicate skips record their hash
+- [x] Wallet RBAC: granting the owner role is owner-only; role changes preserve
+      `wallet_members.userId`; sync skips remote payloads that would remove the
+      last active owner
+- [x] In-app restore closes the live database before the file swap; verify
+      backup writes plaintext candidates only to app-private temp storage
+- [x] Startup failure screen now offers the database recovery screen
+- [x] Transaction repository rejects accounts that belong to another wallet
+      (previously a known limitation recorded in the SMS isolation tests)
+- [x] Foreign keys enforced on the live connection; tests and account-delete
+      audit order adjusted to the cascade semantics
+- [x] Sync: remote updates preserve transfer/payment-method/refund/archive
+      columns; tombstones retained 30 days instead of being deleted after the
+      first push; per-row merge errors are logged instead of aborting the sync;
+      simulated sync defaults to off
+- [x] Dashboard: whole-table Dart folds replaced by wallet-scoped SQL
+      aggregates that recompute on transaction changes; `cashflowProjection`
+      stub implemented; goal schedules joined to wallet goals; transaction list
+      reuses one drift stream per month
+- [x] Transfers classified by `transferGroupId` with a legacy note-prefix
+      fallback in dashboard, list and reports
+- [x] Rebuild sync identity on wallet/member uuids: schema v24 adds
+      `wallet_members.uuid` (backfilled in the migration), the payload carries
+      `walletUuid`, and wallet/member upserts match by uuid — the sender's
+      device-local row ids are never used to create rows. Member inserts from
+      other devices are skipped (their account binding is device-local);
+      role/activity changes propagate through the uuid update path.
+- [x] Nextcloud push: the per-wallet state file
+      (`vittix_sync_<walletUuid>.json`) is downloaded, merged with the shared
+      server-side rules (`mergeIntoServerState`), and uploaded before the
+      response is applied locally; an encrypted payload reuses the backup
+      AES-GCM container. Verified with `MockClient` round-trip tests.
+- [x] Remove the dead `lib/api/web_dashboard_ui.dart` (892 lines, no
+      importers) and the 43 one-line re-export shims; 200+ import sites now
+      point at the real feature modules.
+- [x] Payload compaction (schema v25): the synced tables without an
+      `updatedAt` watermark (members, invitations, activities, notifications,
+      goal contributions, allowance payments, expense splits, settlements)
+      gained one, with a backfilling migration; `_buildSyncPayload` applies a
+      per-table cutoff filter and every update path advances the watermark, so
+      only changed rows are pushed. Covered by
+      `schema_v25_migration_test.dart` and `sync_payload_compaction_test.dart`.
+- [ ] Device testing of the Nextcloud round trip against a real WebDAV
+      server.
+- [ ] Migrate UI imports to `package:material_ui/material_ui.dart` once the
+      minimum SDK is raised past the `material.dart` deprecation

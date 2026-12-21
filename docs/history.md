@@ -1088,3 +1088,111 @@ Task 4 native files:
 - android/app/src/test/kotlin/com/vittix/wallet/SmsCaptureTest.kt
 
 Shared documentation: docs/history.md, docs/analysis.md, docs/roadmap.md. No Drift table, schema version, defaults or generated code changed. No build_runner, commits or pushes. The pre-existing pubspec.lock resolution changes remain outside the proposed code commits. M1_MILESTONE_STATUS.md retains separate historical-session notes and a later evidence-scope notice; it is not newly verified Android evidence.
+
+## Deep-audit remediation (2026-12-21)
+
+Full issue-remediation pass from the 2026-12-20 code audit. Verified locally on
+Flutter 3.50.3 / Dart 3.14.3: `flutter test` 779/779 pass, `dart format`
+0 of 385 files changed, `flutter analyze` 0 errors / 0 warnings (112 infos, all
+the `package:flutter/material.dart` → `material_ui` deprecation that only fires
+on the newer local SDK; CI pins 3.47.9 with `--no-fatal-infos`), and
+`build_runner` produced no `.g.dart` drift (no schema change). The committed
+`pubspec.lock` is untouched; local resolution drift from the newer SDK was
+reverted.
+
+Tree repair: restored the unstaged-deleted `test/` tree (CI's test gate failed
+without it) and `git add`ed the untracked Kotlin files
+(`SmsCaptureIo.kt`, `SmsCapturePolicy.kt`, `android/app/src/test/`) that
+tracked code calls, so a fresh clone builds again. The desktop/web platform
+deletions were left unstaged for a deliberate scope decision.
+
+Code fixes: SMS parser gained hard OTP exclusions plus fallback exclusions for
+promotional/future-tense/failed messages (mirroring `SmsCapturePolicy`);
+e-mandate saves now roll the first due date past today via
+`firstUpcomingOccurrence` (shared `nextRecurringDue` stepping with the
+generator), preventing fabricated catch-up expenses; duplicate-skipped SMS
+record their hash. `WalletDao.updateMember` now requires an owner actor to
+grant the owner role, merges companions over the stored row so `userId`
+survives role changes, and sync skips remote member payloads that would remove
+the last active owner. In-app restore passes `closeLiveDatabase` through both
+the V1 and coordinator paths; verify-backup writes its plaintext candidate to
+app-private temp storage. The startup failure screen links to
+`DatabaseRecoveryScreen`. The transaction repository rejects accounts outside
+the active wallet. Foreign keys are enforced in `beforeOpen`, the account
+deletion audit is written before the delete (cascade order), and the affected
+fixtures/tests were migrated to the enforced semantics. Sync update companions
+carry transfer/payment-method/refund/archive columns; tombstones are pruned by
+age (30 days) instead of being deleted after the first push — the remote-deletion
+path no longer erases local tombstones on echo; per-row merge errors are
+counted and logged; simulated sync defaults to off. Dashboard providers compute
+member/family/allowance/insight summaries with wallet-scoped SQL aggregates and
+recompute on transaction table updates; `cashflowProjectionProvider` is real;
+goal schedules join wallet goals (wallet-scoped); the transaction list caches
+one drift stream per month; transfers classify via `transferGroupId` with a
+legacy `[Transfer]` note fallback.
+
+Tests added: `sms_parser_exclusions_test.dart`, `sms_mandate_scheduling_test.dart`,
+`wallet_member_role_change_test.dart`, `transaction_wallet_binding_test.dart`,
+`sync_remote_update_preserves_columns_test.dart`, `transfer_classification_test.dart`
+(dashboard/UI cluster). Updated fixtures: `active_wallet_validation_test.dart`
+(per-wallet accounts + `actorUserId`), `wallet_invitation_security_test.dart`
+(resolved default-account ids), `cloud_sync_test.dart`, `debts_loans_test.dart`,
+`local_actor_recovery_test.dart`, `sync_wallet_rbac_test.dart` (explicit
+simulated-sync opt-in), `restore_validator_test.dart` (FK-off orphan
+fabrication), `sms_wallet_isolation_test.dart` (attack tests now expect
+rejection). `getAccessibleWallets`, `validateActiveWallet`, `revalidate` and
+`selectWallet` accept `actorUserId` alongside `actorAccountId`.
+
+Remaining work is tracked in `docs/roadmap.md` (sync uuid identity, Nextcloud
+push, payload compaction, `material_ui` import migration).
+
+## Sync identity rebuild, Nextcloud round trip, dead-code removal (2026-12-21)
+
+- **Schema v24:** `wallet_members.uuid` (uuid v4 client default) with a
+  migration that backfills existing rows from `randomblob`. Wallets already
+  carried a uuid; members did not, so two devices could never agree on the
+  same membership row.
+- **Uuid identity:** the sync payload carries `walletUuid`; the response
+  validation and the wallet/member upserts match by uuid first. Wallet rows
+  keep their local id (every local reference is by id), unknown wallet uuids
+  are skipped, and member rows from other devices are never materialised
+  (their `accountId` binding is device-local) — role and activity changes
+  propagate through the uuid update path. Legacy peers without uuids keep the
+  historical id-based behaviour.
+- **Nextcloud transport:** each wallet has its own state file
+  (`vittix_sync_<walletUuid>.json`). `_runSyncServerMerge`
+  (`mergeIntoServerState`) is shared between the simulated server and the
+  Nextcloud branch: download, merge, upload, then apply the response locally.
+  An upload failure leaves the local database untouched. A passphrase-protected
+  state file reuses the backup AES-GCM container.
+- **Latent bugs fixed on the way:** `_readWalletForSync` used
+  `strftime('%s', created_at)` on integer-stored timestamps, silently producing
+  epoch-0 wallet payloads (they could never win LWW and broke JSON encoding);
+  the simulated-server response filter dropped rows without an `updatedAt`
+  column, so member changes never round-tripped; the generic-server branch
+  JSON-encoded a payload containing raw `DateTime`s.
+- **Dead code removed:** `lib/api/web_dashboard_ui.dart` (892 lines, no
+  importers) and all 43 one-line re-export shims under `lib/domain`, `lib/data`,
+  `lib/shared` and parts of `lib/core`; ~200 import sites across `lib/` and
+  `test/` now reference the real feature modules.
+- **Tests:** `sync_uuid_identity_test.dart` (different local ids, same uuids)
+  and `nextcloud_sync_roundtrip_test.dart` (first-sync upload, remote merge,
+  failed-upload rollback) via an injected `http.Client`.
+
+## Payload compaction (schema v25, 2026-12-21)
+
+The synced tables without an `updatedAt` watermark gained one (wallet_members,
+wallet_invitations, wallet_activities, wallet_notifications,
+wallet_goal_contributions, wallet_allowance_payments, wallet_expense_splits,
+wallet_settlements); the other five synced tables already carried it. The v25
+migration adds the nullable column and backfills existing rows to the
+migration instant, so the first sync after an upgrade pushes each row exactly
+once. `_buildSyncPayload` now applies a per-table cutoff filter to all synced
+tables, and the update paths (wallet member deactivation/role changes,
+invitation consume/revoke, bill/allowance/goal updates, split and settlement
+edits) advance the watermark so edits are pushed. The sync upserts fall back
+through createdAt/joinedAt for legacy peers and apply the remote watermark on
+merge. Tests: hand-built v24 → v25 upgrade fixture
+(`schema_v25_migration_test.dart`) and push/apply cutoff behaviour
+(`sync_payload_compaction_test.dart`). Verified: full suite passes, formatter
+clean, analyzer 0 errors/warnings, no codegen drift beyond the v25 schema.
