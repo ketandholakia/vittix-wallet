@@ -180,6 +180,45 @@ class SmsTransactionParser {
     RegExp(r'\bhospital\b', caseSensitive: false): 'Medical',
   };
 
+  /// Messages that must never become a candidate on any code path.
+  ///
+  /// Mirrors the Android capture gate (`SmsCapturePolicy.excluded`) so the
+  /// inbox scan cannot import what live capture would have rejected. A
+  /// completed transaction never mentions an OTP.
+  static final List<RegExp> _hardExclusions = [
+    RegExp(r'\botp\b', caseSensitive: false),
+    RegExp(r'one[ -]time password', caseSensitive: false),
+  ];
+
+  /// Additional exclusions for the generic fallback only.
+  ///
+  /// Bank parsers legitimately keep e-mandate messages ("will be debited")
+  /// because they become reviewable recurring templates, but the generic
+  /// fallback has no mandate handling, so future-tense, promotional, and
+  /// non-completed messages are dropped here.
+  static final List<RegExp> _fallbackExclusions = [
+    RegExp(r'\boffers?\b', caseSensitive: false),
+    RegExp(r'\beligible\b', caseSensitive: false),
+    RegExp(r'\breminder\b', caseSensitive: false),
+    RegExp(r'\bpending\b', caseSensitive: false),
+    RegExp(r'\bfailed\b', caseSensitive: false),
+    RegExp(r'\bdeclined\b', caseSensitive: false),
+    RegExp(r'\bnot paid\b', caseSensitive: false),
+    RegExp(r'will be (?:debited|credited|charged)', caseSensitive: false),
+    RegExp(r'\bpayment due\b', caseSensitive: false),
+    RegExp(r'\bminimum due\b', caseSensitive: false),
+    RegExp(r'\bdue date\b', caseSensitive: false),
+    RegExp(r'\bpre[ -]approved\b', caseSensitive: false),
+    RegExp(r'\bapply now\b', caseSensitive: false),
+    RegExp(
+      r'\b(?:get|earn|win)\b.{0,48}\b(?:cashback|rewards?)\b',
+      caseSensitive: false,
+    ),
+  ];
+
+  static bool _matchesAny(List<RegExp> patterns, String text) =>
+      patterns.any((r) => r.hasMatch(text));
+
   SmsTransactionCandidate? parse({
     required String smsId,
     required String body,
@@ -195,6 +234,7 @@ class SmsTransactionParser {
         .toLowerCase();
     final smsHash = buildHash(sender: sender, body: trimmedBody);
     if (knownHashes.contains(smsHash)) return null;
+    if (_matchesAny(_hardExclusions, normalized)) return null;
 
     // Try bank specific parsers first
     for (final parser in _bankParsers) {
@@ -221,6 +261,9 @@ class SmsTransactionParser {
         _expenseKeywords.any((r) => r.hasMatch(normalized)) ||
         _incomeKeywords.any((r) => r.hasMatch(normalized));
     if (!keywordsMatch) return null;
+    // The fallback has no mandate handling, so future-tense and promotional
+    // messages must not become transactions (bank parsers above still may).
+    if (_matchesAny(_fallbackExclusions, normalized)) return null;
 
     final amount = _extractAmount(trimmedBody);
     if (amount == null || amount <= 0) return null;
