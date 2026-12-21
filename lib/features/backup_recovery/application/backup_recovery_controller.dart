@@ -13,6 +13,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:vittix_wallet/core/services/backup_container.dart';
 import 'package:vittix_wallet/core/services/backup_service.dart';
 import 'package:vittix_wallet/core/services/database_recovery_service.dart';
@@ -24,6 +26,7 @@ class BackupRecoveryController {
   BackupRecoveryController({
     required this.backupService,
     required this.restoreCoordinator,
+    this.closeLiveDatabase,
   });
 
   /// The backup service handles creation of VITTIXENC2 portable backups.
@@ -31,6 +34,13 @@ class BackupRecoveryController {
 
   /// Shared restore coordinator used by user restores AND startup recovery.
   final RestoreCoordinator restoreCoordinator;
+
+  /// Closes the live in-app database connection before the coordinator swaps
+  /// the database file. In-app restores must provide this: swapping the file
+  /// under an open connection strands committed writes in the renamed `.bak`
+  /// inode. Startup recovery passes null because it runs before any database
+  /// instance exists.
+  final Future<void> Function()? closeLiveDatabase;
 
   // ------------------------------------------------------------------ create
 
@@ -82,7 +92,13 @@ class BackupRecoveryController {
         password: password ?? '',
       );
 
-      final candidate = File('${backupFile.path}.verify.tmp');
+      // The decrypted payload is a full plaintext database: it must never be
+      // written next to the user-selected file, which is typically shared
+      // storage. Use the app-private temporary directory instead.
+      final tempDir = await getTemporaryDirectory();
+      final candidate = File(
+        p.join(tempDir.path, '${p.basename(backupFile.path)}.verify.tmp'),
+      );
       try {
         await candidate.writeAsBytes(decoded.payload, flush: true);
 
@@ -159,6 +175,7 @@ class BackupRecoveryController {
           passphrase: password,
           databaseKey: destinationKey,
           currentSchemaVersion: currentSchemaVersion,
+          closeLiveDatabase: closeLiveDatabase,
         );
         return const RestoreSuccess();
       }
@@ -177,6 +194,7 @@ class BackupRecoveryController {
           portablePasswordProvider: password == null
               ? null
               : () async => password,
+          closeLiveDatabase: closeLiveDatabase,
           allowedFormats: RestoreCoordinator.allFormats,
         ),
       );
